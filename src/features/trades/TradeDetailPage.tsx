@@ -6,6 +6,8 @@ import { useNewsTags } from './useNewsTags';
 import { splitNews } from '@/lib/newsImpact';
 import { useWeekEvents } from './useWeekEvents';
 import { TradeImageGallery } from './TradeImageGallery';
+import { StrategyFlow } from './strategy/StrategyFlow';
+import { MissedBadge } from './TradesTable';
 import { useAccounts } from '@/features/accounts/useAccounts';
 import { removeImages } from '@/api/storage';
 import {
@@ -66,8 +68,9 @@ export function TradeDetailPage() {
 
   const account = accounts?.find((a) => a.id === trade.account_id);
   const currency = account?.currency ?? 'USD';
-  const win = trade.pnl > 0;
-  const flat = trade.pnl === 0;
+  const missed = trade.kind === 'missed';
+  const win = !missed && trade.pnl > 0;
+  const flat = missed || trade.pnl === 0;
 
   const onEdit = () => navigate(`/trades/${trade.id}/edit`, { state: { backgroundLocation: location } });
 
@@ -95,6 +98,7 @@ export function TradeDetailPage() {
           </Link>
           <div className="mt-2 flex items-center gap-2">
             <InstrumentBadge asset={trade.asset} />
+            {missed && <MissedBadge />}
             <h1 className="num text-xl font-semibold text-text">
               {formatDate(trade.trade_date)}
               {trade.exec_time && <span className="text-text-muted"> · {trade.exec_time.slice(0, 5)}</span>}
@@ -124,13 +128,15 @@ export function TradeDetailPage() {
           }`}
         />
         <div className="relative">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">Ergebnis</div>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">
+            {missed ? 'Hätte gebracht · zählt nicht' : 'Ergebnis'}
+          </div>
           <div
             className={`num mt-1 text-[2.2rem] font-semibold leading-none ${
               flat ? 'text-text-muted' : win ? 'text-profit' : 'text-loss'
             }`}
           >
-            {formatSignedCurrency(trade.pnl, currency)}
+            {missed && trade.pnl === 0 ? '—' : formatSignedCurrency(trade.pnl, currency)}
           </div>
 
           <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
@@ -155,7 +161,8 @@ export function TradeDetailPage() {
             <Field label="R-Multiple">
               <span className="num">{trade.r_multiple != null ? `${trade.r_multiple}R` : '—'}</span>
             </Field>
-            <Field label="Setup">
+            {trade.setups.length > 0 && (
+            <Field label="Setup (alt)">
               {trade.setups.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
                   {trade.setups.map((s) => (
@@ -166,6 +173,7 @@ export function TradeDetailPage() {
                 '—'
               )}
             </Field>
+            )}
             <Field label="SMT">{trade.smt ? <Tag label="SMT" color="violet" /> : '—'}</Field>
             <Field label="Confidence">
               <span className="num">{trade.confidence != null ? `${trade.confidence}/10` : '—'}</span>
@@ -206,8 +214,14 @@ export function TradeDetailPage() {
         </div>
       </div>
 
+      {trade.strategy.length > 0 && (
+        <SectionCard title="Strategie">
+          <StrategyFlow steps={trade.strategy} />
+        </SectionCard>
+      )}
+
       {trade.notes && (
-        <SectionCard title="Notizen">
+        <SectionCard title={missed ? 'Learning' : 'Notizen'}>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-text">{trade.notes}</p>
         </SectionCard>
       )}
@@ -219,7 +233,7 @@ export function TradeDetailPage() {
       <ConfirmDialog
         open={confirm}
         title="Trade löschen?"
-        message="Der Trade und seine Screenshots werden dauerhaft entfernt."
+        message="Der Eintrag und seine Screenshots werden dauerhaft entfernt."
         confirmLabel="Löschen"
         danger
         onConfirm={onDelete}

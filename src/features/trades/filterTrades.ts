@@ -1,12 +1,21 @@
 import type { Trade } from '@/types/db';
 import type { TradeFilters } from '@/store/uiStore';
 import { splitNews } from '@/lib/newsImpact';
+import { stepKey } from '@/lib/strategy';
 
-/** Applies the shared trade filters (result, setup, asset, news, time-of-day). */
+/** Applies the shared trade filters (kind, result, strategy blocks, setup, asset, news, time-of-day). */
 export function filterTrades(trades: Trade[], f: TradeFilters): Trade[] {
   return trades.filter((t) => {
-    if (f.result === 'wins' && !(t.pnl > 0)) return false;
-    if (f.result === 'losses' && !(t.pnl < 0)) return false;
+    const missed = t.kind === 'missed';
+    if (f.kind === 'trade' && missed) return false;
+    if (f.kind === 'missed' && !missed) return false;
+    // A missed trade's PnL is hypothetical, so it is neither a win nor a loss.
+    if (f.result === 'wins' && (missed || !(t.pnl > 0))) return false;
+    if (f.result === 'losses' && (missed || !(t.pnl < 0))) return false;
+    if (f.blocks.length > 0) {
+      const keys = new Set(t.strategy.map(stepKey));
+      if (!f.blocks.every((b) => keys.has(b))) return false;
+    }
     if (f.setups.length > 0 && !f.setups.some((s) => t.setups.includes(s))) return false;
     if (f.asset && t.asset !== f.asset) return false;
     if (f.news.length > 0 && !t.news.some((e) => f.news.includes(splitNews(e).name))) return false;

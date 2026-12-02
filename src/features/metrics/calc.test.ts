@@ -32,6 +32,8 @@ function t(p: Partial<Trade>): Trade {
     smt: false,
     confidence: null,
     notes: null,
+    kind: 'trade',
+    strategy: [],
     created_at: `2026-01-01T00:00:0${seq % 10}Z`,
     ...p,
   };
@@ -152,5 +154,42 @@ describe('sortTrades', () => {
     const b = t({ trade_date: '2026-01-01', exec_time: null });
     const c = t({ trade_date: '2026-01-01', exec_time: '08:00' });
     expect(sortTrades([a, b, c]).map((x) => x.id)).toEqual([c.id, b.id, a.id]);
+  });
+});
+
+describe('missed trades', () => {
+  it('stay out of every metric and the account balance', () => {
+    const trades = [t({ pnl: 100 }), t({ pnl: -50 }), t({ pnl: 400, kind: 'missed' })];
+    const m = computeMetrics(trades, acc);
+    expect(m.tradeCount).toBe(2);
+    expect(m.netPnl).toBe(50);
+    expect(m.winrate).toBe(0.5);
+    expect(m.best).toBe(100);
+    expect(m.equityCurve.at(-1)!.equity).toBe(1050);
+    expect(currentCapital(acc, trades)).toBe(1050);
+  });
+});
+
+describe('byBlock', () => {
+  const liq = { cat: 'liquidity' as const, name: 'Asia Session High', tf: null };
+  const fvg5 = { cat: 'confirmation' as const, name: 'FVG', tf: '5m' };
+  const fvg1 = { cat: 'confirmation' as const, name: 'FVG', tf: '1m' };
+
+  it('counts each block once per trade, tells timeframes apart, skips missed trades', () => {
+    const trades = [
+      t({ pnl: 100, r_multiple: 2, strategy: [liq, fvg5, fvg5] }),
+      t({ pnl: -50, r_multiple: -1, strategy: [liq, fvg1] }),
+      t({ pnl: 300, kind: 'missed', strategy: [liq, fvg5] }),
+    ];
+    const m = computeMetrics(trades, acc);
+    const asia = m.byBlock.find((b) => b.step.name === 'Asia Session High')!;
+    expect(asia.count).toBe(2);
+    expect(asia.wins).toBe(1);
+    expect(asia.losses).toBe(1);
+    expect(asia.netPnl).toBe(50);
+    expect(asia.rSum).toBe(1);
+    const five = m.byBlock.find((b) => b.key === 'confirmation:5m FVG')!;
+    expect(five.count).toBe(1);
+    expect(m.byBlock.find((b) => b.key === 'confirmation:1m FVG')!.losses).toBe(1);
   });
 });

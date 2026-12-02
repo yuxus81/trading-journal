@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { joinNews, splitNews } from '@/lib/newsImpact';
+import { normalizeStrategy } from '@/lib/strategy';
 import type { NewTrade, Trade, UpdateTrade } from '@/types/db';
 
 export async function listTrades(accountId: string): Promise<Trade[]> {
@@ -31,27 +32,50 @@ export async function getTrade(id: string): Promise<Trade> {
 }
 
 export async function createTrade(t: NewTrade): Promise<Trade> {
-  let res = await supabase.from('trades').insert(t).select().single();
-  if (res.error && isMissingColumn(res.error, 'week_events')) {
-    res = await supabase.from('trades').insert(stripColumn(t, 'week_events')).select().single();
-  }
-  if (res.error && isMissingColumn(res.error, 'setups')) {
-    res = await supabase.from('trades').insert(stripColumn(t, 'setups')).select().single();
-  }
-  if (res.error) throw res.error;
-  return normalizeTrade(res.data);
+  return normalizeTrade(await withOptionalColumns(t, (p) => supabase.from('trades').insert(p).select().single()));
 }
 
 export async function updateTrade(id: string, patch: UpdateTrade): Promise<Trade> {
-  let res = await supabase.from('trades').update(patch).eq('id', id).select().single();
-  if (res.error && isMissingColumn(res.error, 'week_events')) {
-    res = await supabase.from('trades').update(stripColumn(patch, 'week_events')).eq('id', id).select().single();
+  return normalizeTrade(
+    await withOptionalColumns(patch, (p) => supabase.from('trades').update(p).eq('id', id).select().single()),
+  );
+}
+
+/** Thrown when a trade needs a column whose migration has not been run yet. */
+export class MissingMigrationError extends Error {
+  constructor(public column: string) {
+    super(`Spalte "${column}" fehlt in der Datenbank.`);
+    this.name = 'MissingMigrationError';
   }
-  if (res.error && isMissingColumn(res.error, 'setups')) {
-    res = await supabase.from('trades').update(stripColumn(patch, 'setups')).eq('id', id).select().single();
+}
+
+// Columns added by later migrations. Until the SQL is run, a save that only
+// carries their default value is retried without them, so logging trades never
+// breaks. A save that carries a real value (a missed trade, a strategy chain)
+// is refused instead: dropping it silently would store a missed trade as a real
+// one and move every statistic.
+const OPTIONAL_COLUMNS: { column: string; isDefault: (v: unknown) => boolean }[] = [
+  { column: 'week_events', isDefault: () => true },
+  { column: 'setups', isDefault: () => true },
+  { column: 'kind', isDefault: (v) => v === undefined || v === 'trade' },
+  { column: 'strategy', isDefault: (v) => !Array.isArray(v) || v.length === 0 },
+];
+
+async function withOptionalColumns<T extends object>(
+  payload: T,
+  run: (p: T) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>,
+): Promise<unknown> {
+  let current = payload;
+  for (let attempt = 0; attempt <= OPTIONAL_COLUMNS.length; attempt++) {
+    const res = await run(current);
+    if (!res.error) return res.data;
+    const missing = OPTIONAL_COLUMNS.find((c) => c.column in current && isMissingColumn(res.error!, c.column));
+    if (!missing) throw res.error;
+    const value = (current as Record<string, unknown>)[missing.column];
+    if (!missing.isDefault(value)) throw new MissingMigrationError(missing.column);
+    current = stripColumn(current, missing.column);
   }
-  if (res.error) throw res.error;
-  return normalizeTrade(res.data);
+  throw new Error('Speichern fehlgeschlagen.');
 }
 
 export async function deleteTrade(id: string): Promise<void> {
@@ -108,10 +132,17 @@ async function renameJsonbTag(
   }
 }
 
-/** jsonb array columns can be missing (pre-migration) or null — always hand the app an array. */
+/** Columns can be missing (pre-migration) or null — always hand the app complete values. */
 function normalizeTrade(row: unknown): Trade {
   const t = row as Trade;
-  return { ...t, news: t.news ?? [], week_events: t.week_events ?? [], setups: t.setups ?? [] };
+  return {
+    ...t,
+    news: t.news ?? [],
+    week_events: t.week_events ?? [],
+    setups: t.setups ?? [],
+    kind: t.kind === 'missed' ? 'missed' : 'trade',
+    strategy: normalizeStrategy(t.strategy),
+  };
 }
 
 function stripColumn<T extends object>(payload: T, column: string): T {
@@ -121,6 +152,9 @@ function stripColumn<T extends object>(payload: T, column: string): T {
 }
 
 function isMissingColumn(err: { code?: string; message?: string }, column: string): boolean {
+  // PGRST204 names the column ("Could not find the 'kind' column …"). Match on
+  // the name itself: matching the code alone would blame whichever optional
+  // column happens to be checked first.
   const msg = err.message ?? '';
-  return (err.code === 'PGRST204' || new RegExp(column, 'i').test(msg)) && /column|schema cache/i.test(msg);
+  return new RegExp(`\\b${column}\\b`).test(msg) && /column|schema cache/i.test(msg);
 }

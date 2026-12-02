@@ -1,3 +1,5 @@
+import type { StrategyStep } from '@/types/db';
+
 export interface EquityPoint {
   index: number;
   date: string;
@@ -8,6 +10,17 @@ export interface SetupStat {
   setup: string;
   netPnl: number;
   count: number;
+}
+
+export interface BlockStat {
+  key: string;
+  step: StrategyStep;
+  count: number;
+  wins: number;
+  losses: number;
+  netPnl: number;
+  rSum: number;
+  rCount: number;
 }
 
 export interface RatingStat {
@@ -33,5 +46,6 @@ export interface Metrics {
   longestLossStreak: number;
   equityCurve: EquityPoint[]; // starts at starting_capital
   bySetup: SetupStat[]; // sorted by netPnl desc
+  byBlock: BlockStat[]; // strategy blocks, most used first
   byRating: RatingStat[]; // ratings 1..5 that have trades
 }

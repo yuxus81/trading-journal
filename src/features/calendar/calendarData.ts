@@ -1,16 +1,17 @@
+import { isMissed } from '@/features/metrics/calc';
 import type { Trade } from '@/types/db';
 
-/** Sums PnL per calendar day (YYYY-MM-DD). */
+/** Sums PnL per calendar day (YYYY-MM-DD). Missed trades are hypothetical and left out. */
 export function pnlByDay(trades: Trade[]): Map<string, number> {
   const map = new Map<string, number>();
-  for (const t of trades) map.set(t.trade_date, (map.get(t.trade_date) ?? 0) + t.pnl);
+  for (const t of trades) if (!isMissed(t)) map.set(t.trade_date, (map.get(t.trade_date) ?? 0) + t.pnl);
   return map;
 }
 
-/** Counts trades per calendar day (YYYY-MM-DD). */
+/** Counts trades per calendar day (YYYY-MM-DD), missed trades excluded. */
 export function tradeCountByDay(trades: Trade[]): Map<string, number> {
   const map = new Map<string, number>();
-  for (const t of trades) map.set(t.trade_date, (map.get(t.trade_date) ?? 0) + 1);
+  for (const t of trades) if (!isMissed(t)) map.set(t.trade_date, (map.get(t.trade_date) ?? 0) + 1);
   return map;
 }
 

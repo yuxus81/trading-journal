@@ -1,5 +1,15 @@
 export type AccountType = 'backtest' | 'demo' | 'eval' | 'funded' | 'live';
 export type Direction = 'long' | 'short';
+/** 'trade' = executed position; 'missed' = missed trade / learning, never counted in metrics. */
+export type TradeKind = 'trade' | 'missed';
+export type StrategyCategory = 'context' | 'liquidity' | 'confirmation' | 'entry' | 'target';
+
+/** One building block in a trade's strategy chain, e.g. { cat: 'confirmation', name: 'FVG', tf: '5m' }. */
+export interface StrategyStep {
+  cat: StrategyCategory;
+  name: string;
+  tf?: string | null;
+}
 
 export interface Account {
   id: string;
@@ -28,6 +38,8 @@ export interface Trade {
   smt: boolean;
   confidence: number | null;
   notes: string | null;
+  kind: TradeKind;
+  strategy: StrategyStep[];
   created_at: string;
 }
 
@@ -61,6 +73,13 @@ export interface WeekEvent {
   name: string;
   color: string;
   created_at: string;
+}
+
+/** A reusable block in the strategy builder library. */
+export interface StrategyBlock {
+  id?: string;
+  name: string;
+  category: StrategyCategory;
 }
 
 export type NewAccount = Pick<Account, 'name' | 'account_type' | 'starting_capital' | 'currency'>;

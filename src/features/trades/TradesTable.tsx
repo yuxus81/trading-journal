@@ -4,6 +4,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   InstrumentBadge,
+  LightbulbIcon,
   Money,
   SortIcon,
   StarRating,
@@ -13,6 +14,8 @@ import {
 import { useSetups } from './useSetups';
 import { useTradeThumbnails } from './useTradeThumbnails';
 import { formatDate } from '@/lib/format';
+import { strategyText } from '@/lib/strategy';
+import { StrategyFlow } from './strategy/StrategyFlow';
 import type { Trade } from '@/types/db';
 
 type SortKey = 'trade_date' | 'asset' | 'direction' | 'pnl' | 'r_multiple' | 'rating' | 'setup';
@@ -31,7 +34,7 @@ const columns: Column[] = [
   { key: 'pnl', label: 'PnL', align: 'right' },
   { key: 'r_multiple', label: 'R', align: 'right' },
   { key: 'rating', label: 'Rating' },
-  { key: 'setup', label: 'Setup' },
+  { key: 'setup', label: 'Strategie' },
 ];
 
 function value(t: Trade, key: SortKey): string | number {
@@ -49,7 +52,7 @@ function value(t: Trade, key: SortKey): string | number {
     case 'direction':
       return t.direction ?? '';
     case 'setup':
-      return t.setups.join(', ');
+      return strategyText(t.strategy) || t.setups.join(', ');
   }
 }
 
@@ -96,7 +99,10 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
 
   // Every P&L cell also draws a bar scaled against the biggest move in view,
   // so size is readable without reading the digits.
-  const maxAbs = useMemo(() => Math.max(...trades.map((t) => Math.abs(t.pnl)), 1), [trades]);
+  const maxAbs = useMemo(
+    () => Math.max(...trades.filter((t) => t.kind !== 'missed').map((t) => Math.abs(t.pnl)), 1),
+    [trades],
+  );
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -147,7 +153,9 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
               <tr
                 key={t.id}
                 onClick={() => navigate(`/trades/${t.id}`)}
-                className="group cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-raised"
+                className={`group cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-raised ${
+                  t.kind === 'missed' ? 'bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(255,255,255,0.018)_6px_12px)]' : ''
+                }`}
               >
                 <td className="relative px-4 py-2.5">
                   {/* Hover marker on the row edge instead of a full-row tint. */}
@@ -155,7 +163,10 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                     aria-hidden
                     className="absolute inset-y-0 left-0 w-0.5 scale-y-0 bg-brand transition-transform duration-200 group-hover:scale-y-100"
                   />
-                  <InstrumentBadge asset={t.asset} />
+                  <span className="flex items-center gap-1.5">
+                    <InstrumentBadge asset={t.asset} />
+                    {t.kind === 'missed' && <MissedBadge iconOnly />}
+                  </span>
                 </td>
                 <td className="num whitespace-nowrap px-4 py-2.5 text-text-muted">
                   {formatDate(t.trade_date)}
@@ -165,6 +176,10 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                   <DirectionChip direction={t.direction} />
                 </td>
                 <td className="px-4 py-2.5 text-right">
+                  {t.kind === 'missed' ? (
+                    <MissedPnl value={t.pnl} currency={currency} />
+                  ) : (
+                  <>
                   <Money value={t.pnl} currency={currency} className="font-medium" />
                   <span className="mt-1 flex h-0.5 justify-end">
                     <span
@@ -172,15 +187,25 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                       style={{ width: `${Math.max(6, (Math.abs(t.pnl) / maxAbs) * 100)}%` }}
                     />
                   </span>
+                  </>
+                  )}
                 </td>
-                <td className={`num px-4 py-2.5 text-right ${t.r_multiple != null ? pnlToneClass(t.r_multiple) : 'text-text-dim'}`}>
+                <td
+                  className={`num px-4 py-2.5 text-right ${
+                    t.r_multiple == null ? 'text-text-dim' : t.kind === 'missed' ? 'text-text-muted' : pnlToneClass(t.r_multiple)
+                  }`}
+                >
                   {t.r_multiple != null ? `${t.r_multiple}R` : '—'}
                 </td>
                 <td className="px-4 py-2.5">
                   {t.rating ? <StarRating value={t.rating} readOnly size="sm" /> : <span className="text-text-dim">—</span>}
                 </td>
                 <td className="px-4 py-2.5">
-                  {t.setups.length > 0 ? (
+                  {t.strategy.length > 0 ? (
+                    <div className="w-[11rem] xl:w-[20rem] 2xl:w-[26rem]">
+                      <StrategyFlow steps={t.strategy} variant="compact" singleLine />
+                    </div>
+                  ) : t.setups.length > 0 ? (
                     <div className="flex flex-wrap gap-1">
                       {t.setups.map((s) => (
                         <Tag key={s} label={s} color={setupColor(s)} />
@@ -225,17 +250,30 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 <div className="flex items-center gap-2">
                   <InstrumentBadge asset={t.asset} />
                   <DirectionChip direction={t.direction} />
+                  {t.kind === 'missed' && <MissedBadge />}
                 </div>
                 <div className="num flex items-center gap-2 text-xs text-text-dim">
                   {formatDate(t.trade_date)}
                   {t.exec_time && <span>· {t.exec_time.slice(0, 5)}</span>}
-                  {t.setups.map((s) => (
-                    <Tag key={s} label={s} color={setupColor(s)} />
-                  ))}
                 </div>
+                {t.strategy.length > 0 ? (
+                  <StrategyFlow steps={t.strategy} variant="compact" singleLine />
+                ) : (
+                  t.setups.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {t.setups.map((s) => (
+                        <Tag key={s} label={s} color={setupColor(s)} />
+                      ))}
+                    </div>
+                  )
+                )}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <Money value={t.pnl} currency={currency} className="text-sm font-medium" />
+                {t.kind === 'missed' ? (
+                  <MissedPnl value={t.pnl} currency={currency} />
+                ) : (
+                  <Money value={t.pnl} currency={currency} className="text-sm font-medium" />
+                )}
                 {t.rating && <StarRating value={t.rating} readOnly size="sm" />}
               </div>
             </button>
@@ -243,5 +281,30 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
         ))}
       </ul>
     </>
+  );
+}
+
+/** Marks a missed trade / learning: dashed, neutral, clearly not a result. */
+export function MissedBadge({ iconOnly = false }: { iconOnly?: boolean }) {
+  return (
+    <span
+      title="Missed Trade / Learning — zählt nicht"
+      aria-label={iconOnly ? 'Missed Trade' : undefined}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-dashed border-tag-amber/50 py-px text-[10px] font-semibold uppercase tracking-[0.08em] text-tag-amber ${iconOnly ? 'px-1 py-1' : 'px-1.5'}`}
+    >
+      <LightbulbIcon width={iconOnly ? 11 : 10} height={iconOnly ? 11 : 10} />
+      {!iconOnly && 'Missed'}
+    </span>
+  );
+}
+
+/** A missed trade's PnL is what it would have made — muted, labelled, never green/red. */
+export function MissedPnl({ value, currency }: { value: number; currency: string }) {
+  if (value === 0) return <span className="text-text-dim">—</span>;
+  return (
+    <span className="inline-flex items-baseline gap-1 text-text-dim" title="Hypothetisch, zählt nicht">
+      <span className="text-[10px]">hätte</span>
+      <Money value={value} currency={currency} signed tone={false} className="text-sm text-text-muted" />
+    </span>
   );
 }

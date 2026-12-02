@@ -5,6 +5,8 @@ export type SegmentTone = 'default' | 'profit' | 'loss' | 'brand';
 export interface SegmentOption<T extends string = string> {
   value: T;
   label: string;
+  /** Shown instead of `label` below the sm breakpoint, where slots are narrow. */
+  shortLabel?: string;
   icon?: ReactNode;
   tone?: SegmentTone;
 }
@@ -81,8 +83,15 @@ export function Segmented<T extends string>({
                 active ? ACTIVE_TEXT[o.tone ?? 'default'] : 'text-text-muted hover:text-text'
               }`}
             >
-              {o.icon}
-              {o.label}
+              {o.icon && <span className={o.shortLabel ? 'hidden sm:inline-flex' : 'inline-flex'}>{o.icon}</span>}
+              {o.shortLabel ? (
+                <>
+                  <span className="sm:hidden">{o.shortLabel}</span>
+                  <span className="hidden sm:inline">{o.label}</span>
+                </>
+              ) : (
+                o.label
+              )}
             </button>
           );
         })}

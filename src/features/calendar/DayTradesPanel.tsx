@@ -6,6 +6,9 @@ import { useSetups } from '@/features/trades/useSetups';
 import { useTradeImages } from '@/features/trades/useTrades';
 import { useSignedUrls } from '@/features/trades/useSignedUrls';
 import { formatDate, formatSignedCurrency } from '@/lib/format';
+import { isMissed } from '@/features/metrics/calc';
+import { MissedBadge, MissedPnl } from '@/features/trades/TradesTable';
+import { StrategyFlow } from '@/features/trades/strategy/StrategyFlow';
 import type { Trade } from '@/types/db';
 
 function TradeThumb({ tradeId }: { tradeId: string }) {
@@ -28,7 +31,7 @@ export function DayTradesPanel({ day, trades, currency, onClose }: DayTradesPane
   const navigate = useNavigate();
   const { data: setups } = useSetups();
   const setupColor = (name: string) => setups?.find((s) => s.name === name)?.color;
-  const total = trades.reduce((s, t) => s + t.pnl, 0);
+  const total = trades.filter((t) => !isMissed(t)).reduce((s, t) => s + t.pnl, 0);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,7 +84,10 @@ export function DayTradesPanel({ day, trades, currency, onClose }: DayTradesPane
                 >
                   <TradeThumb tradeId={t.id} />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <InstrumentBadge asset={t.asset} />
+                    <span className="flex items-center gap-1.5">
+                      <InstrumentBadge asset={t.asset} />
+                      {isMissed(t) && <MissedBadge />}
+                    </span>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {t.exec_time && <span>{t.exec_time.slice(0, 5)}</span>}
                       {t.direction && (
@@ -89,12 +95,16 @@ export function DayTradesPanel({ day, trades, currency, onClose }: DayTradesPane
                           {t.direction === 'long' ? 'Long' : 'Short'}
                         </span>
                       )}
-                      {t.setups.map((s) => (
-                        <Tag key={s} label={s} color={setupColor(s)} />
-                      ))}
+                      {t.strategy.length === 0 &&
+                        t.setups.map((s) => <Tag key={s} label={s} color={setupColor(s)} />)}
                     </div>
+                    {t.strategy.length > 0 && <StrategyFlow steps={t.strategy} variant="compact" />}
                   </div>
-                  <Money value={t.pnl} currency={currency} className="shrink-0 text-sm font-medium" />
+                  {isMissed(t) ? (
+                    <MissedPnl value={t.pnl} currency={currency} />
+                  ) : (
+                    <Money value={t.pnl} currency={currency} className="shrink-0 text-sm font-medium" />
+                  )}
                 </button>
               ))}
             </div>

@@ -221,3 +221,37 @@ export function TrashIcon(props: Props) {
     </svg>
   );
 }
+
+export function ArrowRightIcon(props: Props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function GripIcon(props: Props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01" strokeWidth={2.6} />
+    </svg>
+  );
+}
+
+export function LightbulbIcon(props: Props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+    </svg>
+  );
+}
+
+export function UndoIcon(props: Props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M9 14L4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </svg>
+  );
+}

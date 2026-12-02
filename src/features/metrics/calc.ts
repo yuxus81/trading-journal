@@ -1,5 +1,6 @@
 import type { Account, Trade } from '@/types/db';
-import type { EquityPoint, Metrics, RatingStat, SetupStat } from './types';
+import { stepKey } from '@/lib/strategy';
+import type { BlockStat, EquityPoint, Metrics, RatingStat, SetupStat } from './types';
 
 /**
  * Deterministic trade ordering: by trade_date, then exec_time (nulls last),
@@ -20,7 +21,8 @@ export function sortTrades(trades: Trade[]): Trade[] {
 
 /** starting_capital + Σ trade pnl. Never stored. */
 export function currentCapital(account: Account, trades: Trade[]): number {
-  const pnl = trades.reduce((s, t) => s + t.pnl, 0);
+  // A missed trade's PnL is hypothetical — it never touched the account.
+  const pnl = trades.filter((t) => !isMissed(t)).reduce((s, t) => s + t.pnl, 0);
   return account.starting_capital + pnl;
 }
 
@@ -34,10 +36,21 @@ export function isNoTrade(t: Trade): boolean {
   return t.asset.trim().toLowerCase() === 'no trade';
 }
 
+/** Missed trades / learnings: logged with a hypothetical PnL, never counted. */
+export function isMissed(t: Trade): boolean {
+  return t.kind === 'missed';
+}
+
+/** Entries that count as real trades in metrics, balance and calendar. */
+export function isCountedTrade(t: Trade): boolean {
+  return !isNoTrade(t) && !isMissed(t);
+}
+
 export function computeMetrics(trades: Trade[], account: Account): Metrics {
   // "No Trade" rows are dropped from every metric — they are not trades, so they
   // must not move the winrate, the count, the averages or the equity curve.
-  const sorted = sortTrades(trades.filter((t) => !isNoTrade(t)));
+  // Missed trades are dropped for the same reason: their PnL never happened.
+  const sorted = sortTrades(trades.filter(isCountedTrade));
   const pnls = sorted.map((t) => t.pnl);
 
   const wins = pnls.filter((p) => p > 0);
@@ -109,6 +122,29 @@ export function computeMetrics(trades: Trade[], account: Account): Metrics {
     .map(([setup, v]) => ({ setup, netPnl: v.netPnl, count: v.count }))
     .sort((a, b) => b.netPnl - a.netPnl);
 
+  // Breakdown by strategy block ("Asia Session High", "5m FVG" …). A block
+  // used twice in one chain still counts the trade once.
+  const blockMap = new Map<string, BlockStat>();
+  for (const t of sorted) {
+    const seen = new Set<string>();
+    for (const step of t.strategy) {
+      const key = stepKey(step);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cur = blockMap.get(key) ?? { key, step, count: 0, wins: 0, losses: 0, netPnl: 0, rSum: 0, rCount: 0 };
+      cur.count += 1;
+      if (t.pnl > 0) cur.wins += 1;
+      if (t.pnl < 0) cur.losses += 1;
+      cur.netPnl += t.pnl;
+      if (t.r_multiple != null) {
+        cur.rSum += t.r_multiple;
+        cur.rCount += 1;
+      }
+      blockMap.set(key, cur);
+    }
+  }
+  const byBlock = [...blockMap.values()].sort((a, b) => b.count - a.count || b.netPnl - a.netPnl);
+
   // Breakdown by rating (1..5 that have trades), sorted ascending by rating.
   const ratingMap = new Map<number, number[]>();
   for (const t of sorted) {
@@ -138,6 +174,7 @@ export function computeMetrics(trades: Trade[], account: Account): Metrics {
     longestLossStreak,
     equityCurve,
     bySetup,
+    byBlock,
     byRating,
   };
 }

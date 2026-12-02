@@ -5,10 +5,11 @@ import { listAllTrades } from '@/api/trades';
 import { listAccounts } from '@/api/accounts';
 import type { Trade } from '@/types/db';
 import { newsLabel } from '@/lib/newsImpact';
+import { strategyText } from '@/lib/strategy';
 
 const TRADE_COLUMNS = [
-  'id', 'account_id', 'asset', 'trade_date', 'exec_time', 'pnl', 'rating', 'direction',
-  'r_multiple', 'setups', 'confidence', 'news', 'week_events', 'notes', 'created_at',
+  'id', 'account_id', 'kind', 'asset', 'trade_date', 'exec_time', 'pnl', 'rating', 'direction',
+  'r_multiple', 'strategy', 'setups', 'smt', 'confidence', 'news', 'week_events', 'notes', 'created_at',
 ];
 const ACCOUNT_COLUMNS = ['id', 'name', 'account_type', 'starting_capital', 'currency', 'created_at'];
 
@@ -41,6 +42,7 @@ export function ExportPanel({ open, onClose }: ExportPanelProps) {
           news: t.news.map(newsLabel).join('; '),
           week_events: t.week_events.join('; '),
           setups: t.setups.join('; '),
+          strategy: strategyText(t.strategy),
         }));
         downloadCsv(`trades-${stamp()}.csv`, toCsv(flat, TRADE_COLUMNS));
       }

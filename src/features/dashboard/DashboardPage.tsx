@@ -13,6 +13,7 @@ import { KpiGrid } from './KpiGrid';
 import { EquityChart } from './EquityChart';
 import { SetupBreakdown } from './SetupBreakdown';
 import { RatingBreakdown } from './RatingBreakdown';
+import { BlockBreakdown } from './BlockBreakdown';
 import { Button, DashboardIcon, EmptyState, Money, SectionCard, Spinner } from '@/components/ui';
 
 export function DashboardPage() {
@@ -84,6 +85,12 @@ export function DashboardPage() {
           >
             <EquityChart data={metrics.equityCurve} currency={currency} />
           </SectionCard>
+
+          {metrics.byBlock.length > 0 && (
+            <SectionCard title="Nach Strategie-Baustein">
+              <BlockBreakdown data={metrics.byBlock} currency={currency} />
+            </SectionCard>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <SectionCard title="Nach Setup">

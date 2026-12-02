@@ -1,8 +1,15 @@
 import { useState } from 'react';
-import { useUiStore, type ResultFilter } from '@/store/uiStore';
+import { useUiStore, type KindFilter, type ResultFilter } from '@/store/uiStore';
 import { Button, ChevronDownIcon, FilterIcon, Input, InstrumentBadge, Segmented, Tag } from '@/components/ui';
 import type { SegmentOption } from '@/components/ui';
-import type { NewsTag, Setup, WeekEvent } from '@/types/db';
+import { CAT_STYLE } from './strategy/StrategyFlow';
+import type { NewsTag, Setup, StrategyStep, WeekEvent } from '@/types/db';
+
+const kindTabs: SegmentOption<KindFilter>[] = [
+  { value: 'all', label: 'Alle' },
+  { value: 'trade', label: 'Trades' },
+  { value: 'missed', label: 'Missed' },
+];
 
 // The result filter is the one place where win/loss colour belongs in a
 // control: the switch adopts the colour of the outcome it is showing.
@@ -17,6 +24,8 @@ interface TradeFiltersProps {
   setups: Setup[];
   newsTags: NewsTag[];
   weekEventTags: WeekEvent[];
+  /** Strategy blocks used in the account's trades. */
+  blocks?: { key: string; step: StrategyStep }[];
   compact?: boolean;
 }
 
@@ -25,6 +34,7 @@ export function TradeFilters({
   setups,
   newsTags,
   weekEventTags,
+  blocks = [],
   compact = false,
 }: TradeFiltersProps) {
   const filters = useUiStore((s) => s.tradeFilters);
@@ -33,6 +43,8 @@ export function TradeFilters({
   const [open, setOpen] = useState(false);
 
   const activeCount =
+    (filters.kind !== 'all' ? 1 : 0) +
+    filters.blocks.length +
     filters.setups.length +
     (filters.asset ? 1 : 0) +
     filters.news.length +
@@ -44,6 +56,12 @@ export function TradeFilters({
       setups: filters.setups.includes(name)
         ? filters.setups.filter((n) => n !== name)
         : [...filters.setups, name],
+    });
+  };
+
+  const toggleBlock = (key: string) => {
+    setTradeFilters({
+      blocks: filters.blocks.includes(key) ? filters.blocks.filter((k) => k !== key) : [...filters.blocks, key],
     });
   };
 
@@ -101,8 +119,25 @@ export function TradeFilters({
 
       {!compact && open && (
         <div className="flex animate-rise-in flex-col gap-4 rounded-card border border-border bg-card p-4">
+          <FilterRow title="Art">
+            <Segmented size="sm" value={filters.kind} onChange={(v) => setTradeFilters({ kind: v })} options={kindTabs} />
+          </FilterRow>
+
+          {blocks.length > 0 && (
+            <FilterRow title="Strategie-Bausteine · alle gewählten müssen vorkommen">
+              {blocks.map(({ key, step }) => (
+                <FilterChip key={key} selected={filters.blocks.includes(key)} onClick={() => toggleBlock(key)}>
+                  <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${CAT_STYLE[step.cat].soft}`}>
+                    {step.tf && <span className="num opacity-75">{step.tf}</span>}
+                    {step.name}
+                  </span>
+                </FilterChip>
+              ))}
+            </FilterRow>
+          )}
+
           {setups.length > 0 && (
-            <FilterRow title="Setup">
+            <FilterRow title="Setup (alt)">
               {setups.map((s) => (
                 <FilterChip key={s.name} selected={filters.setups.includes(s.name)} onClick={() => toggleSetup(s.name)}>
                   <Tag label={s.name} color={s.color} />

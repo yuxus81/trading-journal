@@ -2,9 +2,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type ResultFilter = 'all' | 'wins' | 'losses';
+export type KindFilter = 'all' | 'trade' | 'missed';
 
 export interface TradeFilters {
   result: ResultFilter;
+  kind: KindFilter;
+  /** Strategy blocks (stepKey) a trade must ALL contain. */
+  blocks: string[];
   setups: string[];
   asset: string | null;
   news: string[];
@@ -15,6 +19,8 @@ export interface TradeFilters {
 
 const emptyFilters: TradeFilters = {
   result: 'all',
+  kind: 'all',
+  blocks: [],
   setups: [],
   asset: null,
   news: [],

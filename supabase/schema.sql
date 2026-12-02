@@ -43,6 +43,8 @@ create table trades (
   smt boolean not null default false,              -- SMT confluence present, independent of setup
   confidence smallint check (confidence between 1 and 10),  -- optional
   notes text,                                      -- psychology / mistake notes, optional
+  kind text not null default 'trade' check (kind in ('trade','missed')),  -- missed = missed trade / learning, never counted
+  strategy jsonb not null default '[]'::jsonb,     -- ordered strategy chain: [{cat,name,tf?}, …]
   created_at timestamptz not null default now()
 );
 
@@ -73,6 +75,16 @@ create table news_tags (
   unique (user_id, name)
 );
 
+-- STRATEGY BLOCKS (the user's building-block library for the strategy chain)
+create table strategy_blocks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name text not null,
+  category text not null check (category in ('context','liquidity','confirmation','entry','target')),
+  created_at timestamptz not null default now(),
+  unique (user_id, category, name)
+);
+
 -- WEEK EVENTS (reusable, colored tags for recurring weekly context: CPI-Week, NFP-Week, …)
 create table week_events (
   id uuid primary key default gen_random_uuid(),
@@ -91,6 +103,7 @@ alter table trade_images enable row level security;
 alter table setups       enable row level security;
 alter table news_tags    enable row level security;
 alter table week_events  enable row level security;
+alter table strategy_blocks enable row level security;
 
 -- RLS policies: only own rows
 create policy "own accounts"     on accounts     for all using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -100,10 +113,11 @@ create policy "own trade_images" on trade_images for all using (user_id = auth.u
 create policy "own setups"       on setups       for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own news_tags"    on news_tags    for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own week_events"   on week_events   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own strategy_blocks" on strategy_blocks for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Grants for the Data API (required for projects created after 2026-05-30)
 grant usage on schema public to authenticated;
-grant all on accounts, cash_events, trades, trade_images, setups, news_tags, week_events to authenticated;
+grant all on accounts, cash_events, trades, trade_images, setups, news_tags, week_events, strategy_blocks to authenticated;
 
 -- Storage bucket for images (private)
 insert into storage.buckets (id, name, public) values ('trade-images','trade-images', false)
