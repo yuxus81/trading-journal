@@ -20,7 +20,7 @@ import {
   InstrumentBadge,
   SectionCard,
   Spinner,
-  StarRating,
+  RatingScale,
   Tag,
   useToast,
 } from '@/components/ui';
@@ -179,7 +179,7 @@ export function TradeDetailPage() {
               <span className="num">{trade.confidence != null ? `${trade.confidence}/10` : '—'}</span>
             </Field>
             <Field label="Bewertung">
-              {trade.rating ? <StarRating value={trade.rating} readOnly size="sm" /> : '—'}
+              <RatingScale value={trade.rating} readOnly />
             </Field>
             <Field label="News">
               {trade.news.length > 0 ? (

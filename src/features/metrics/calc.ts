@@ -145,7 +145,7 @@ export function computeMetrics(trades: Trade[], account: Account): Metrics {
   }
   const byBlock = [...blockMap.values()].sort((a, b) => b.count - a.count || b.netPnl - a.netPnl);
 
-  // Breakdown by rating (1..5 that have trades), sorted ascending by rating.
+  // Breakdown by rating (1..10 that have trades), sorted ascending by rating.
   const ratingMap = new Map<number, number[]>();
   for (const t of sorted) {
     if (t.rating === null || t.rating === undefined) continue;

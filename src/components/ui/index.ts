@@ -11,7 +11,7 @@ export { Spinner } from './Spinner';
 export { EmptyState } from './EmptyState';
 export { Modal } from './Modal';
 export { ConfirmDialog } from './ConfirmDialog';
-export { StarRating } from './StarRating';
+export { RatingScale } from './RatingScale';
 export { TagInput } from './TagInput';
 export { Slider } from './Slider';
 export { Lightbox } from './Lightbox';

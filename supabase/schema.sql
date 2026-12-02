@@ -34,7 +34,7 @@ create table trades (
   trade_date date not null,
   exec_time time,                                  -- execution time of day
   pnl numeric not null,                            -- typed manually
-  rating smallint check (rating between 1 and 5),
+  rating smallint check (rating between 1 and 10),  -- 1–10 scale (was 1–5 stars until 2026-12-02)
   news jsonb not null default '[]'::jsonb,         -- array of tag strings, e.g. ["CPI 14:30"]
   week_events jsonb not null default '[]'::jsonb,  -- array of tag strings, e.g. ["CPI-Week","NFP-Week"]
   direction text check (direction in ('long','short')),  -- optional
@@ -81,6 +81,7 @@ create table strategy_blocks (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name text not null,
   category text not null check (category in ('context','liquidity','confirmation','entry','target')),
+  color text,                                      -- own colour; null = the category's colour
   created_at timestamptz not null default now(),
   unique (user_id, category, name)
 );

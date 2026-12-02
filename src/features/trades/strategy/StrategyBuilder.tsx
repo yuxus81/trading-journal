@@ -2,17 +2,22 @@ import { useMemo, useRef, useState } from 'react';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  CloseIcon,
   ConfirmDialog,
   PencilIcon,
   PlusIcon,
+  TAG_COLOR_LIST,
   TrashIcon,
   UndoIcon,
   useToast,
 } from '@/components/ui';
 import { CATEGORIES, CATEGORY, TF_CATEGORIES, TIMEFRAMES, strategySignature } from '@/lib/strategy';
-import { useCreateStrategyBlock, useDeleteStrategyBlock, useStrategyBlocks } from '../useStrategyBlocks';
-import { CAT_STYLE, FlowArrow, StepCard, StrategyFlow } from './StrategyFlow';
+import {
+  useCreateStrategyBlock,
+  useDeleteStrategyBlock,
+  useStrategyBlocks,
+  useUpdateStrategyBlockColor,
+} from '../useStrategyBlocks';
+import { CAT_STYLE, COLOR_STYLE, FlowArrow, StepCard, StrategyFlow, isTagColor, useBlockStyle } from './StrategyFlow';
 import type { StrategyBlock, StrategyCategory, StrategyStep, Trade } from '@/types/db';
 
 interface StrategyBuilderProps {
@@ -35,6 +40,8 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
   const { data: library } = useStrategyBlocks();
   const createBlock = useCreateStrategyBlock();
   const deleteBlock = useDeleteStrategyBlock();
+  const updateColor = useUpdateStrategyBlockColor();
+  const styleOf = useBlockStyle();
 
   const [tab, setTab] = useState<StrategyCategory>(() => {
     const last = value[value.length - 1];
@@ -45,6 +52,8 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
   const [draft, setDraft] = useState('');
   const [manage, setManage] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<StrategyBlock | null>(null);
+  // Manage mode: the block whose colour / deletion is being edited.
+  const [editing, setEditing] = useState<StrategyBlock | null>(null);
   const [undo, setUndo] = useState<StrategyStep[] | null>(null);
   // Enter submits and unmounts the input, which can fire blur with the stale
   // draft still in the closure — the ref makes the second submit a no-op.
@@ -70,6 +79,20 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
     }
     return out;
   }, [history, value]);
+
+  const setColor = (b: StrategyBlock, color: string | null) => {
+    if (!b.id) return;
+    setEditing({ ...b, color });
+    updateColor.mutate(
+      { id: b.id, color },
+      {
+        onError: () => {
+          setEditing(b);
+          toast('Farbe nicht gespeichert — fehlt das Datenbank-Update (2026-12-02b)?', 'error');
+        },
+      },
+    );
+  };
 
   const addBlock = (b: StrategyBlock) => {
     const step: StrategyStep = { cat: b.category, name: b.name, tf: null };
@@ -194,10 +217,10 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
                     aria-label={`Schritt ${i + 1}: ${step.tf ? `${step.tf} ` : ''}${step.name} bearbeiten`}
                     onClick={() => setSelected(sel === i ? null : i)}
                     className={`rounded-lg transition-transform duration-150 ease-out hover:-translate-y-px ${
-                      sel === i ? `ring-2 ring-offset-2 ring-offset-bg ${CAT_STYLE[step.cat].ring}` : ''
+                      sel === i ? `ring-2 ring-offset-2 ring-offset-bg ${styleOf(step).ring}` : ''
                     }`}
                   >
-                    <StepCard step={step} />
+                    <StepCard step={step} style={styleOf(step)} />
                   </button>
                 </span>
               ))}
@@ -215,7 +238,7 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
         {selStep && sel !== null && (
           <div className="flex animate-pop-in flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-card px-3 py-2">
             <span className="flex items-center gap-1.5 text-xs text-text-muted">
-              <span className={`h-1.5 w-1.5 rounded-full ${CAT_STYLE[selStep.cat].dot}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${styleOf(selStep).dot}`} />
               {selStep.name}
             </span>
             <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Timeframe">
@@ -229,7 +252,7 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
                     onClick={() => patchSelected({ tf })}
                     className={`num h-6 rounded-md px-1.5 text-[11px] font-medium transition-colors ${
                       on
-                        ? CAT_STYLE[selStep.cat].tf
+                        ? styleOf(selStep).tf
                         : TF_CATEGORIES.includes(selStep.cat)
                           ? 'text-text-muted hover:bg-raised hover:text-text'
                           : 'text-text-dim hover:bg-raised hover:text-text-muted'
@@ -286,7 +309,10 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
                 aria-pressed={manage}
                 aria-label="Blöcke verwalten"
                 title="Blöcke verwalten"
-                onClick={() => setManage((m) => !m)}
+                onClick={() => {
+                  setManage((m) => !m);
+                  setEditing(null);
+                }}
                 className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors ${
                   manage ? 'bg-brand/15 text-brand' : 'text-text-dim hover:bg-raised hover:text-text'
                 }`}
@@ -301,18 +327,16 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
               <span key={`${b.category}:${b.name}`} className="relative inline-flex">
                 <button
                   type="button"
-                  onClick={() => (manage ? b.id && setConfirmDelete(b) : addBlock(b))}
+                  onClick={() => (manage ? b.id && setEditing(editing?.id === b.id ? null : b) : addBlock(b))}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] transition-all duration-150 ease-out ${
                     manage
-                      ? 'border-dashed border-border-strong text-text-muted hover:border-loss/60 hover:text-loss'
+                      ? editing?.id === b.id
+                        ? 'border-brand bg-brand/10 text-text'
+                        : 'border-dashed border-border-strong text-text-muted hover:border-text-dim hover:text-text'
                       : 'border-border bg-bg text-text-muted hover:-translate-y-px hover:border-border-strong hover:text-text active:translate-y-0'
                   }`}
                 >
-                  {manage ? (
-                    <CloseIcon width={11} height={11} />
-                  ) : (
-                    <span className={`h-1.5 w-1.5 rounded-full ${CAT_STYLE[b.category].dot}`} />
-                  )}
+                  <span className={`h-1.5 w-1.5 rounded-full ${styleOf({ cat: b.category, name: b.name }).dot}`} />
                   {b.name}
                 </button>
               </span>
@@ -356,10 +380,55 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
             )}
           </div>
 
-          {manage && (
+          {manage && !editing && (
             <p className="text-[11px] text-text-dim">
-              Klick auf einen Block entfernt ihn aus der Bibliothek. Bereits gespeicherte Trades behalten ihn.
+              Klick auf einen Block, um seine Farbe zu ändern oder ihn zu entfernen.
             </p>
+          )}
+          {manage && editing && editing.category === tab && (
+            <div className="flex animate-pop-in flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-bg p-2.5">
+              <span className="text-xs font-medium text-text">{editing.name}</span>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Farbe">
+                {/* First swatch = no own colour: the block follows its category. */}
+                <button
+                  type="button"
+                  aria-pressed={!isTagColor(editing.color)}
+                  aria-label="Kategorie-Farbe"
+                  title={`Kategorie-Farbe (${CATEGORY[editing.category].label})`}
+                  onClick={() => setColor(editing, null)}
+                  className={`grid h-5 w-5 place-items-center rounded-full border border-dashed border-text-dim ${
+                    !isTagColor(editing.color) ? 'ring-2 ring-text ring-offset-2 ring-offset-bg' : ''
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${CAT_STYLE[editing.category].dot}`} />
+                </button>
+                {TAG_COLOR_LIST.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={editing.color === c}
+                    aria-label={c}
+                    title={c}
+                    onClick={() => setColor(editing, c)}
+                    className={`h-5 w-5 rounded-full ${COLOR_STYLE[c].dot} ${
+                      editing.color === c ? 'ring-2 ring-text ring-offset-2 ring-offset-bg' : ''
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="ml-auto flex items-center gap-1">
+                <IconButton label="Block entfernen" danger onClick={() => setConfirmDelete(editing)}>
+                  <TrashIcon width={14} height={14} />
+                </IconButton>
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="h-7 rounded-md px-2 text-xs text-text-dim transition-colors hover:text-text"
+                >
+                  Fertig
+                </button>
+              </div>
+            </div>
           )}
           {!editable && library && (
             <p className="text-[11px] text-text-dim">
@@ -411,6 +480,7 @@ export function StrategyBuilder({ value, onChange, history }: StrategyBuilderPro
         onConfirm={() => {
           if (confirmDelete?.id) deleteBlock.mutate(confirmDelete.id);
           setConfirmDelete(null);
+          setEditing(null);
         }}
         onCancel={() => setConfirmDelete(null)}
       />

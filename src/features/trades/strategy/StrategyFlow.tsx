@@ -1,14 +1,22 @@
-import { ArrowRightIcon } from '@/components/ui';
-import { CATEGORY, strategyText } from '@/lib/strategy';
+import { useMemo } from 'react';
+import { ArrowRightIcon, TAG_COLOR_LIST, type TagColor } from '@/components/ui';
+import { CATEGORIES, CATEGORY, strategyText } from '@/lib/strategy';
+import { useStrategyBlocks } from '../useStrategyBlocks';
 import type { StrategyCategory, StrategyStep } from '@/types/db';
 
-// Literal class strings per category so Tailwind's scanner keeps them — never
+export interface BlockStyle {
+  block: string;
+  ring: string;
+  label: string;
+  dot: string;
+  tf: string;
+  soft: string;
+}
+
+// Literal class strings per colour so Tailwind's scanner keeps them — never
 // build these via `${color}` interpolation.
-export const CAT_STYLE: Record<
-  StrategyCategory,
-  { block: string; ring: string; label: string; dot: string; tf: string; soft: string }
-> = {
-  context: {
+export const COLOR_STYLE: Record<TagColor, BlockStyle> = {
+  gray: {
     block: 'border-border-strong bg-raised',
     ring: 'ring-text-muted',
     label: 'text-text-dim',
@@ -16,7 +24,23 @@ export const CAT_STYLE: Record<
     tf: 'bg-border text-text-muted',
     soft: 'bg-border/60 text-text-muted',
   },
-  liquidity: {
+  red: {
+    block: 'border-tag-red/35 bg-tag-red/[0.08]',
+    ring: 'ring-tag-red',
+    label: 'text-tag-red/90',
+    dot: 'bg-tag-red',
+    tf: 'bg-tag-red/20 text-tag-red',
+    soft: 'bg-tag-red/15 text-tag-red',
+  },
+  orange: {
+    block: 'border-tag-orange/35 bg-tag-orange/[0.08]',
+    ring: 'ring-tag-orange',
+    label: 'text-tag-orange/90',
+    dot: 'bg-tag-orange',
+    tf: 'bg-tag-orange/20 text-tag-orange',
+    soft: 'bg-tag-orange/15 text-tag-orange',
+  },
+  amber: {
     block: 'border-tag-amber/35 bg-tag-amber/[0.08]',
     ring: 'ring-tag-amber',
     label: 'text-tag-amber/90',
@@ -24,7 +48,15 @@ export const CAT_STYLE: Record<
     tf: 'bg-tag-amber/20 text-tag-amber',
     soft: 'bg-tag-amber/15 text-tag-amber',
   },
-  confirmation: {
+  green: {
+    block: 'border-tag-green/35 bg-tag-green/[0.08]',
+    ring: 'ring-tag-green',
+    label: 'text-tag-green/90',
+    dot: 'bg-tag-green',
+    tf: 'bg-tag-green/20 text-tag-green',
+    soft: 'bg-tag-green/15 text-tag-green',
+  },
+  teal: {
     block: 'border-tag-teal/35 bg-tag-teal/[0.08]',
     ring: 'ring-tag-teal',
     label: 'text-tag-teal/90',
@@ -32,7 +64,7 @@ export const CAT_STYLE: Record<
     tf: 'bg-tag-teal/20 text-tag-teal',
     soft: 'bg-tag-teal/15 text-tag-teal',
   },
-  entry: {
+  blue: {
     block: 'border-tag-blue/35 bg-tag-blue/[0.08]',
     ring: 'ring-tag-blue',
     label: 'text-tag-blue/90',
@@ -40,7 +72,15 @@ export const CAT_STYLE: Record<
     tf: 'bg-tag-blue/20 text-tag-blue',
     soft: 'bg-tag-blue/15 text-tag-blue',
   },
-  target: {
+  violet: {
+    block: 'border-tag-violet/35 bg-tag-violet/[0.08]',
+    ring: 'ring-tag-violet',
+    label: 'text-tag-violet/90',
+    dot: 'bg-tag-violet',
+    tf: 'bg-tag-violet/20 text-tag-violet',
+    soft: 'bg-tag-violet/15 text-tag-violet',
+  },
+  pink: {
     block: 'border-tag-pink/35 bg-tag-pink/[0.08]',
     ring: 'ring-tag-pink',
     label: 'text-tag-pink/90',
@@ -50,20 +90,57 @@ export const CAT_STYLE: Record<
   },
 };
 
+/** A category's default look — used for its tab and for blocks without an own colour. */
+export const CAT_STYLE: Record<StrategyCategory, BlockStyle> = Object.fromEntries(
+  CATEGORIES.map((c) => [c.id, COLOR_STYLE[c.color]]),
+) as Record<StrategyCategory, BlockStyle>;
+
+export function isTagColor(c: unknown): c is TagColor {
+  return typeof c === 'string' && (TAG_COLOR_LIST as string[]).includes(c);
+}
+
+/**
+ * Resolves a block's look: its own colour from the library if it has one,
+ * otherwise its category's. Trades store block names, not colours, so a
+ * recolour shows up on every past trade too.
+ */
+export function useBlockStyle(): (step: { cat: StrategyCategory; name: string }) => BlockStyle {
+  const { data } = useStrategyBlocks();
+  return useMemo(() => {
+    const own = new Map<string, TagColor>();
+    for (const b of data?.blocks ?? []) if (isTagColor(b.color)) own.set(`${b.category}:${b.name}`, b.color);
+    return (step) => {
+      const c = own.get(`${step.cat}:${step.name}`);
+      return c ? COLOR_STYLE[c] : CAT_STYLE[step.cat];
+    };
+  }, [data]);
+}
+
 /** One block of the chain as a small card: role on top, name below, timeframe as a badge. */
-export function StepCard({ step, className = '' }: { step: StrategyStep; className?: string }) {
-  const s = CAT_STYLE[step.cat];
+export function StepCard({ step, style, className = '' }: { step: StrategyStep; style: BlockStyle; className?: string }) {
   return (
     <span
-      className={`inline-flex min-w-[4.5rem] flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left ${s.block} ${className}`}
+      className={`inline-flex min-w-[4.5rem] flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left ${style.block} ${className}`}
     >
-      <span className={`text-[9px] font-semibold uppercase tracking-[0.12em] ${s.label}`}>
+      <span className={`text-[9px] font-semibold uppercase tracking-[0.12em] ${style.label}`}>
         {CATEGORY[step.cat].short}
       </span>
       <span className="flex items-center gap-1.5 text-[13px] font-medium leading-tight text-text">
-        {step.tf && <span className={`num rounded px-1 py-px text-[10px] font-semibold ${s.tf}`}>{step.tf}</span>}
+        {step.tf && <span className={`num rounded px-1 py-px text-[10px] font-semibold ${style.tf}`}>{step.tf}</span>}
         {step.name}
       </span>
+    </span>
+  );
+}
+
+/** Small pill form of a block, for lists, filters and the dashboard. */
+export function StepPill({ step, style, className = '' }: { step: StrategyStep; style: BlockStyle; className?: string }) {
+  return (
+    <span
+      className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium ${style.soft} ${className}`}
+    >
+      {step.tf && <span className="num opacity-75">{step.tf}</span>}
+      <span className="truncate">{step.name}</span>
     </span>
   );
 }
@@ -87,6 +164,7 @@ interface StrategyFlowProps {
 
 /** Read-only rendering of a strategy chain. */
 export function StrategyFlow({ steps, variant = 'card', singleLine = false }: StrategyFlowProps) {
+  const styleOf = useBlockStyle();
   if (steps.length === 0) return null;
   if (variant === 'compact') {
     // On one line the context (bias, killzone) would push out the part that
@@ -105,12 +183,7 @@ export function StrategyFlow({ steps, variant = 'card', singleLine = false }: St
           // Arrow and block wrap together, so a line never ends on a dangling arrow.
           <span key={i} className="inline-flex shrink-0 items-center gap-1 pr-1">
             {i > 0 && <FlowArrow small />}
-            <span
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium ${CAT_STYLE[step.cat].soft}`}
-            >
-              {step.tf && <span className="num opacity-75">{step.tf}</span>}
-              {step.name}
-            </span>
+            <StepPill step={step} style={styleOf(step)} />
           </span>
         ))}
       </span>
@@ -121,7 +194,7 @@ export function StrategyFlow({ steps, variant = 'card', singleLine = false }: St
       {steps.map((step, i) => (
         <span key={i} className="inline-flex items-center">
           {i > 0 && <FlowArrow />}
-          <StepCard step={step} />
+          <StepCard step={step} style={styleOf(step)} />
         </span>
       ))}
     </div>

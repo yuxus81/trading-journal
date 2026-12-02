@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Money } from '@/components/ui';
 import { CATEGORIES } from '@/lib/strategy';
-import { CAT_STYLE } from '@/features/trades/strategy/StrategyFlow';
+import { StepPill, useBlockStyle } from '@/features/trades/strategy/StrategyFlow';
 import type { BlockStat } from '@/features/metrics/types';
 
 interface BlockBreakdownProps {
@@ -18,6 +18,7 @@ const COLLAPSED = 8;
  */
 export function BlockBreakdown({ data, currency }: BlockBreakdownProps) {
   const [all, setAll] = useState(false);
+  const styleOf = useBlockStyle();
   const order = (b: BlockStat) => CATEGORIES.findIndex((c) => c.id === b.step.cat);
   const rows = [...data].sort((a, b) => order(a) - order(b) || b.count - a.count);
   const shown = all ? rows : rows.slice(0, COLLAPSED);
@@ -37,14 +38,7 @@ export function BlockBreakdown({ data, currency }: BlockBreakdownProps) {
         const decided = b.wins + b.losses;
         const wr = decided > 0 ? b.wins / decided : null;
         const avgR = b.rCount > 0 ? b.rSum / b.rCount : null;
-        const chip = (
-          <span
-            className={`inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${CAT_STYLE[b.step.cat].soft}`}
-          >
-            {b.step.tf && <span className="num opacity-75">{b.step.tf}</span>}
-            <span className="truncate">{b.step.name}</span>
-          </span>
-        );
+        const chip = <StepPill step={b.step} style={styleOf(b.step)} />;
         const bar = (
           <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border">
             {wr !== null && (

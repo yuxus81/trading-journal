@@ -20,7 +20,7 @@ export function ChartTooltip({ active, payload, currency, valueKey, label }: Cha
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
   const value = Number(row[valueKey] ?? 0);
-  const title = row.setup ?? (row.rating !== undefined ? `${row.rating} Sterne` : '');
+  const title = row.setup ?? (row.rating !== undefined ? `Bewertung ${row.rating}/10` : '');
 
   return (
     <div className="rounded-input border border-border-strong bg-raised px-3 py-2 shadow-pop">

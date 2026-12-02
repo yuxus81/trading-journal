@@ -47,5 +47,5 @@ export interface Metrics {
   equityCurve: EquityPoint[]; // starts at starting_capital
   bySetup: SetupStat[]; // sorted by netPnl desc
   byBlock: BlockStat[]; // strategy blocks, most used first
-  byRating: RatingStat[]; // ratings 1..5 that have trades
+  byRating: RatingStat[]; // ratings 1..10 that have trades
 }

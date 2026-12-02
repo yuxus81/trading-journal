@@ -29,7 +29,7 @@ import {
   Input,
   LightbulbIcon,
   Segmented,
-  StarRating,
+  RatingScale,
   Slider,
   Tag,
   TagPicker,
@@ -367,8 +367,8 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
         <>
           <Slider label="Confidence (1–10)" min={1} max={10} value={confidence} onChange={setConfidence} />
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm text-text-muted">Bewertung</span>
-            <StarRating value={rating} onChange={setRating} />
+            <span className="text-sm text-text-muted">Bewertung (1–10)</span>
+            <RatingScale value={rating} onChange={setRating} />
           </div>
         </>
       )}

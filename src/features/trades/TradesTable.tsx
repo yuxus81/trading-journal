@@ -7,7 +7,7 @@ import {
   LightbulbIcon,
   Money,
   SortIcon,
-  StarRating,
+  RatingScale,
   Tag,
   pnlToneClass,
 } from '@/components/ui';
@@ -198,7 +198,7 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                   {t.r_multiple != null ? `${t.r_multiple}R` : '—'}
                 </td>
                 <td className="px-4 py-2.5">
-                  {t.rating ? <StarRating value={t.rating} readOnly size="sm" /> : <span className="text-text-dim">—</span>}
+                  <RatingScale value={t.rating} readOnly />
                 </td>
                 <td className="px-4 py-2.5">
                   {t.strategy.length > 0 ? (
@@ -274,7 +274,7 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 ) : (
                   <Money value={t.pnl} currency={currency} className="text-sm font-medium" />
                 )}
-                {t.rating && <StarRating value={t.rating} readOnly size="sm" />}
+                {t.rating != null && <RatingScale value={t.rating} readOnly />}
               </div>
             </button>
           </li>

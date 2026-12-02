@@ -80,6 +80,8 @@ export interface StrategyBlock {
   id?: string;
   name: string;
   category: StrategyCategory;
+  /** Own colour (TagColor); null/absent = the category's colour. */
+  color?: string | null;
 }
 
 export type NewAccount = Pick<Account, 'name' | 'account_type' | 'starting_capital' | 'currency'>;

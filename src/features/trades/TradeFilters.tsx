@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useUiStore, type KindFilter, type ResultFilter } from '@/store/uiStore';
 import { Button, ChevronDownIcon, FilterIcon, Input, InstrumentBadge, Segmented, Tag } from '@/components/ui';
 import type { SegmentOption } from '@/components/ui';
-import { CAT_STYLE } from './strategy/StrategyFlow';
+import { StepPill, useBlockStyle } from './strategy/StrategyFlow';
 import type { NewsTag, Setup, StrategyStep, WeekEvent } from '@/types/db';
 
 const kindTabs: SegmentOption<KindFilter>[] = [
@@ -41,6 +41,7 @@ export function TradeFilters({
   const setTradeFilters = useUiStore((s) => s.setTradeFilters);
   const resetFilters = useUiStore((s) => s.resetFilters);
   const [open, setOpen] = useState(false);
+  const styleOf = useBlockStyle();
 
   const activeCount =
     (filters.kind !== 'all' ? 1 : 0) +
@@ -127,10 +128,7 @@ export function TradeFilters({
             <FilterRow title="Strategie-Bausteine · alle gewählten müssen vorkommen">
               {blocks.map(({ key, step }) => (
                 <FilterChip key={key} selected={filters.blocks.includes(key)} onClick={() => toggleBlock(key)}>
-                  <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${CAT_STYLE[step.cat].soft}`}>
-                    {step.tf && <span className="num opacity-75">{step.tf}</span>}
-                    {step.name}
-                  </span>
+                  <StepPill step={step} style={styleOf(step)} />
                 </FilterChip>
               ))}
             </FilterRow>
