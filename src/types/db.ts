@@ -2,7 +2,19 @@ export type AccountType = 'backtest' | 'demo' | 'eval' | 'funded' | 'live';
 export type Direction = 'long' | 'short';
 /** 'trade' = executed position; 'missed' = missed trade / learning, never counted in metrics. */
 export type TradeKind = 'trade' | 'missed';
-export type StrategyCategory = 'context' | 'liquidity' | 'confirmation' | 'entry' | 'target';
+/** Key of one of the user's strategy categories (strategy_categories.key). */
+export type StrategyCategory = string;
+
+/** A strategy category as the user defined it: renameable, recolourable, ordered. */
+export interface StrategyCategoryDef {
+  id?: string;
+  /** Stable identity stored on blocks and trade steps; never changes on rename. */
+  key: string;
+  name: string;
+  /** TagColor */
+  color: string;
+  position: number;
+}
 
 /** One building block in a trade's strategy chain, e.g. { cat: 'confirmation', name: 'FVG', tf: '5m' }. */
 export interface StrategyStep {

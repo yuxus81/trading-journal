@@ -118,24 +118,31 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
     if (!isNoTradeEntry && !asset.trim()) return toast('Bitte ein Asset angeben.', 'error');
     if (!tradeDate) return toast('Bitte ein Datum angeben.', 'error');
     if (isTrade && (pnl.trim() === '' || Number.isNaN(Number(pnl)))) return toast('Bitte einen gültigen PnL angeben.', 'error');
-    if (isMissed && pnl.trim() !== '' && Number.isNaN(Number(pnl))) return toast('Der Hätte-PnL ist keine Zahl.', 'error');
     if (!initial && !activeAccountId) return toast('Kein Konto gewählt.', 'error');
 
+    // A missed trade records what was seen, not a result: no PnL, R, confidence
+    // or rating to fill in. Values an older missed entry already has are kept
+    // as they are; nothing typed in trade mode leaks into a missed entry.
+    const keptMissed = initial?.kind === 'missed' ? initial : null;
     const fields = {
       kind: isMissed ? ('missed' as const) : ('trade' as const),
       asset: isNoTradeEntry ? NO_TRADE_ASSET : asset.trim(),
       trade_date: tradeDate,
       exec_time: execTime ? execTime : null,
-      pnl: isNoTradeEntry || pnl.trim() === '' ? 0 : Number(pnl),
-      rating: isNoTradeEntry ? null : rating,
+      pnl: isMissed ? (keptMissed?.pnl ?? 0) : isNoTradeEntry || pnl.trim() === '' ? 0 : Number(pnl),
+      rating: isMissed ? (keptMissed?.rating ?? null) : isNoTradeEntry ? null : rating,
       news,
       week_events: weekEvents,
       direction: isNoTradeEntry ? null : direction,
-      r_multiple: isNoTradeEntry || rMultiple.trim() === '' ? null : Number(rMultiple),
+      r_multiple: isMissed
+        ? (keptMissed?.r_multiple ?? null)
+        : isNoTradeEntry || rMultiple.trim() === ''
+          ? null
+          : Number(rMultiple),
       setups: isNoTradeEntry ? [] : legacySetups,
       strategy: isNoTradeEntry ? [] : strategy,
       smt: isNoTradeEntry ? false : smt,
-      confidence: isNoTradeEntry ? null : confidence,
+      confidence: isMissed ? (keptMissed?.confidence ?? null) : isNoTradeEntry ? null : confidence,
       notes: notes.trim() || null,
     };
 
@@ -221,16 +228,16 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
             required
           />
         )}
-        {!isNoTradeEntry && (
+        {isTrade && (
           <Input
-            label={isMissed ? 'Hätte-PnL (optional)' : 'PnL'}
+            label="PnL"
             type="number"
             inputMode="decimal"
             step="any"
             value={pnl}
             onChange={(e) => setPnl(e.target.value)}
-            placeholder={isMissed ? 'z. B. 400' : 'z. B. 250 oder -85'}
-            required={isTrade}
+            placeholder="z. B. 250 oder -85"
+            required
           />
         )}
         <Input label="Datum" type="date" value={tradeDate} onChange={(e) => setTradeDate(e.target.value)} required />
@@ -269,19 +276,21 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
                 })}
               </div>
             </div>
-            <Input
-              label={isMissed ? 'Hätte-R (optional)' : 'R-Multiple'}
-              type="number"
-              inputMode="decimal"
-              step="any"
-              value={rMultiple}
-              onChange={(e) => setRMultiple(e.target.value)}
-              placeholder="z. B. 2.5"
-            />
+            {isTrade && (
+              <Input
+                label="R-Multiple"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                value={rMultiple}
+                onChange={(e) => setRMultiple(e.target.value)}
+                placeholder="z. B. 2.5"
+              />
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
-            <StrategyBuilder value={strategy} onChange={setStrategy} history={trades} />
+            <StrategyBuilder value={strategy} onChange={setStrategy} />
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -363,7 +372,7 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
         placeholder="z. B. CPI-Week"
       />
 
-      {!isNoTradeEntry && (
+      {isTrade && (
         <>
           <Slider label="Confidence (1–10)" min={1} max={10} value={confidence} onChange={setConfidence} />
           <div className="flex flex-col gap-1.5">

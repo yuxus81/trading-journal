@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { ArrowRightIcon, TAG_COLOR_LIST, type TagColor } from '@/components/ui';
-import { CATEGORIES, CATEGORY, strategyText } from '@/lib/strategy';
-import { useStrategyBlocks } from '../useStrategyBlocks';
-import type { StrategyCategory, StrategyStep } from '@/types/db';
+import { DEFAULT_CATEGORIES, strategyText } from '@/lib/strategy';
+import { useStrategyLibrary } from '../useStrategyBlocks';
+import type { StrategyCategoryDef, StrategyStep } from '@/types/db';
 
 export interface BlockStyle {
   block: string;
@@ -90,41 +90,59 @@ export const COLOR_STYLE: Record<TagColor, BlockStyle> = {
   },
 };
 
-/** A category's default look — used for its tab and for blocks without an own colour. */
-export const CAT_STYLE: Record<StrategyCategory, BlockStyle> = Object.fromEntries(
-  CATEGORIES.map((c) => [c.id, COLOR_STYLE[c.color]]),
-) as Record<StrategyCategory, BlockStyle>;
-
 export function isTagColor(c: unknown): c is TagColor {
   return typeof c === 'string' && (TAG_COLOR_LIST as string[]).includes(c);
+}
+
+/** Style for a stored colour name; anything unknown falls back to gray. */
+export function styleForColor(c: unknown): BlockStyle {
+  return isTagColor(c) ? COLOR_STYLE[c] : COLOR_STYLE.gray;
+}
+
+/** The user's categories (sorted by position) plus a lookup by key. */
+export function useStrategyCategories(): {
+  categories: StrategyCategoryDef[];
+  byKey: Map<string, StrategyCategoryDef>;
+} {
+  const { data } = useStrategyLibrary();
+  return useMemo(() => {
+    const categories = data?.categories ?? DEFAULT_CATEGORIES;
+    return { categories, byKey: new Map(categories.map((c) => [c.key, c])) };
+  }, [data]);
 }
 
 /**
  * Resolves a block's look: its own colour from the library if it has one,
  * otherwise its category's. Trades store block names, not colours, so a
- * recolour shows up on every past trade too.
+ * recolour shows up on every past trade too. A step whose category was
+ * deleted shows in gray.
  */
-export function useBlockStyle(): (step: { cat: StrategyCategory; name: string }) => BlockStyle {
-  const { data } = useStrategyBlocks();
+export function useBlockStyle(): (step: { cat: string; name: string }) => BlockStyle {
+  const { data } = useStrategyLibrary();
   return useMemo(() => {
     const own = new Map<string, TagColor>();
     for (const b of data?.blocks ?? []) if (isTagColor(b.color)) own.set(`${b.category}:${b.name}`, b.color);
+    const catColor = new Map((data?.categories ?? DEFAULT_CATEGORIES).map((c) => [c.key, c.color]));
     return (step) => {
       const c = own.get(`${step.cat}:${step.name}`);
-      return c ? COLOR_STYLE[c] : CAT_STYLE[step.cat];
+      return c ? COLOR_STYLE[c] : styleForColor(catColor.get(step.cat));
     };
   }, [data]);
 }
 
 /** One block of the chain as a small card: role on top, name below, timeframe as a badge. */
 export function StepCard({ step, style, className = '' }: { step: StrategyStep; style: BlockStyle; className?: string }) {
+  const { byKey } = useStrategyCategories();
+  const label = byKey.get(step.cat)?.name;
   return (
     <span
       className={`inline-flex min-w-[4.5rem] flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left ${style.block} ${className}`}
     >
-      <span className={`text-[9px] font-semibold uppercase tracking-[0.12em] ${style.label}`}>
-        {CATEGORY[step.cat].short}
-      </span>
+      {label && (
+        <span className={`max-w-[10rem] truncate text-[9px] font-semibold uppercase tracking-[0.12em] ${style.label}`}>
+          {label}
+        </span>
+      )}
       <span className="flex items-center gap-1.5 text-[13px] font-medium leading-tight text-text">
         {step.tf && <span className={`num rounded px-1 py-px text-[10px] font-semibold ${style.tf}`}>{step.tf}</span>}
         {step.name}

@@ -129,15 +129,19 @@ export function TradeDetailPage() {
         />
         <div className="relative">
           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">
-            {missed ? 'Hätte gebracht · zählt nicht' : 'Ergebnis'}
+            {missed ? 'Missed Trade · zählt nicht' : 'Ergebnis'}
           </div>
-          <div
-            className={`num mt-1 text-[2.2rem] font-semibold leading-none ${
-              flat ? 'text-text-muted' : win ? 'text-profit' : 'text-loss'
-            }`}
-          >
-            {missed && trade.pnl === 0 ? '—' : formatSignedCurrency(trade.pnl, currency)}
-          </div>
+          {missed ? (
+            <div className="mt-2 text-xl font-semibold leading-tight text-text-muted">Kein Ergebnis — Learning</div>
+          ) : (
+            <div
+              className={`num mt-1 text-[2.2rem] font-semibold leading-none ${
+                flat ? 'text-text-muted' : win ? 'text-profit' : 'text-loss'
+              }`}
+            >
+              {formatSignedCurrency(trade.pnl, currency)}
+            </div>
+          )}
 
           <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
             <Field label="Richtung">
@@ -158,9 +162,11 @@ export function TradeDetailPage() {
                 '—'
               )}
             </Field>
-            <Field label="R-Multiple">
-              <span className="num">{trade.r_multiple != null ? `${trade.r_multiple}R` : '—'}</span>
-            </Field>
+            {!missed && (
+              <Field label="R-Multiple">
+                <span className="num">{trade.r_multiple != null ? `${trade.r_multiple}R` : '—'}</span>
+              </Field>
+            )}
             {trade.setups.length > 0 && (
             <Field label="Setup (alt)">
               {trade.setups.length > 0 ? (
@@ -175,12 +181,16 @@ export function TradeDetailPage() {
             </Field>
             )}
             <Field label="SMT">{trade.smt ? <Tag label="SMT" color="violet" /> : '—'}</Field>
-            <Field label="Confidence">
-              <span className="num">{trade.confidence != null ? `${trade.confidence}/10` : '—'}</span>
-            </Field>
-            <Field label="Bewertung">
-              <RatingScale value={trade.rating} readOnly />
-            </Field>
+            {!missed && (
+              <>
+                <Field label="Confidence">
+                  <span className="num">{trade.confidence != null ? `${trade.confidence}/10` : '—'}</span>
+                </Field>
+                <Field label="Bewertung">
+                  <RatingScale value={trade.rating} readOnly />
+                </Field>
+              </>
+            )}
             <Field label="News">
               {trade.news.length > 0 ? (
                 <div className="flex flex-wrap gap-1">

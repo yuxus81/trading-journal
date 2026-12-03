@@ -118,6 +118,22 @@ export async function renameWeekEventOnTrades(oldName: string, newName: string):
   await renameJsonbTag('week_events', oldName, newName);
 }
 
+/**
+ * Renaming a library block renames it inside every trade's strategy chain too,
+ * so stats and filters keep counting old and new trades as one block.
+ */
+export async function renameStrategyBlockOnTrades(category: string, oldName: string, newName: string): Promise<void> {
+  if (oldName === newName) return;
+  const affected = (await listAllTrades()).filter((t) =>
+    t.strategy.some((s) => s.cat === category && s.name === oldName),
+  );
+  for (const t of affected) {
+    const next = t.strategy.map((s) => (s.cat === category && s.name === oldName ? { ...s, name: newName } : s));
+    const { error } = await supabase.from('trades').update({ strategy: next }).eq('id', t.id);
+    if (error) throw error;
+  }
+}
+
 async function renameJsonbTag(
   column: 'news' | 'week_events' | 'setups',
   oldName: string,

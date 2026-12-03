@@ -80,10 +80,29 @@ create table strategy_blocks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name text not null,
-  category text not null check (category in ('context','liquidity','confirmation','entry','target')),
+  category text not null,                          -- a strategy_categories.key
   color text,                                      -- own colour; null = the category's colour
   created_at timestamptz not null default now(),
   unique (user_id, category, name)
+);
+
+-- STRATEGY CATEGORIES (user-editable; key is what blocks and trades store)
+create table strategy_categories (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  key text not null,
+  name text not null,
+  color text not null default 'gray',
+  position integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (user_id, key)
+);
+
+-- STRATEGY SETTINGS (per user: timeframes offered in the builder)
+create table strategy_settings (
+  user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  timeframes jsonb not null default '["1m","3m","5m","15m","1h","4h","D"]'::jsonb,
+  updated_at timestamptz not null default now()
 );
 
 -- WEEK EVENTS (reusable, colored tags for recurring weekly context: CPI-Week, NFP-Week, …)
@@ -105,6 +124,8 @@ alter table setups       enable row level security;
 alter table news_tags    enable row level security;
 alter table week_events  enable row level security;
 alter table strategy_blocks enable row level security;
+alter table strategy_categories enable row level security;
+alter table strategy_settings enable row level security;
 
 -- RLS policies: only own rows
 create policy "own accounts"     on accounts     for all using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -115,10 +136,12 @@ create policy "own setups"       on setups       for all using (user_id = auth.u
 create policy "own news_tags"    on news_tags    for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own week_events"   on week_events   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own strategy_blocks" on strategy_blocks for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own strategy_categories" on strategy_categories for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own strategy_settings" on strategy_settings for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Grants for the Data API (required for projects created after 2026-05-30)
 grant usage on schema public to authenticated;
-grant all on accounts, cash_events, trades, trade_images, setups, news_tags, week_events, strategy_blocks to authenticated;
+grant all on accounts, cash_events, trades, trade_images, setups, news_tags, week_events, strategy_blocks, strategy_categories, strategy_settings to authenticated;
 
 -- Storage bucket for images (private)
 insert into storage.buckets (id, name, public) values ('trade-images','trade-images', false)

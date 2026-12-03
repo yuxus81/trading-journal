@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Money } from '@/components/ui';
-import { CATEGORIES } from '@/lib/strategy';
-import { StepPill, useBlockStyle } from '@/features/trades/strategy/StrategyFlow';
+import { StepPill, useBlockStyle, useStrategyCategories } from '@/features/trades/strategy/StrategyFlow';
 import type { BlockStat } from '@/features/metrics/types';
 
 interface BlockBreakdownProps {
@@ -19,7 +18,12 @@ const COLLAPSED = 8;
 export function BlockBreakdown({ data, currency }: BlockBreakdownProps) {
   const [all, setAll] = useState(false);
   const styleOf = useBlockStyle();
-  const order = (b: BlockStat) => CATEGORIES.findIndex((c) => c.id === b.step.cat);
+  const { categories } = useStrategyCategories();
+  // Steps of a deleted category sort last.
+  const order = (b: BlockStat) => {
+    const i = categories.findIndex((c) => c.key === b.step.cat);
+    return i < 0 ? categories.length : i;
+  };
   const rows = [...data].sort((a, b) => order(a) - order(b) || b.count - a.count);
   const shown = all ? rows : rows.slice(0, COLLAPSED);
 

@@ -192,13 +192,13 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 </td>
                 <td
                   className={`num px-4 py-2.5 text-right ${
-                    t.r_multiple == null ? 'text-text-dim' : t.kind === 'missed' ? 'text-text-muted' : pnlToneClass(t.r_multiple)
+                    t.r_multiple == null || t.kind === 'missed' ? 'text-text-dim' : pnlToneClass(t.r_multiple)
                   }`}
                 >
-                  {t.r_multiple != null ? `${t.r_multiple}R` : '—'}
+                  {t.r_multiple != null && t.kind !== 'missed' ? `${t.r_multiple}R` : '—'}
                 </td>
                 <td className="px-4 py-2.5">
-                  <RatingScale value={t.rating} readOnly />
+                  {t.kind === 'missed' ? <span className="text-text-dim">—</span> : <RatingScale value={t.rating} readOnly />}
                 </td>
                 <td className="px-4 py-2.5">
                   {t.strategy.length > 0 ? (
@@ -298,13 +298,15 @@ export function MissedBadge({ iconOnly = false }: { iconOnly?: boolean }) {
   );
 }
 
-/** A missed trade's PnL is what it would have made — muted, labelled, never green/red. */
-export function MissedPnl({ value, currency }: { value: number; currency: string }) {
-  if (value === 0) return <span className="text-text-dim">—</span>;
+/**
+ * A missed trade has no result to show: it records what was seen, not what it
+ * would have paid. Old entries may still carry a "would have" PnL — it stays
+ * stored but is not shown.
+ */
+export function MissedPnl(_: { value: number; currency: string }) {
   return (
-    <span className="inline-flex items-baseline gap-1 text-text-dim" title="Hypothetisch, zählt nicht">
-      <span className="text-[10px]">hätte</span>
-      <Money value={value} currency={currency} signed tone={false} className="text-sm text-text-muted" />
+    <span className="text-text-dim" title="Missed Trade — zählt nicht">
+      —
     </span>
   );
 }
