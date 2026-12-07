@@ -1,4 +1,4 @@
-import type { StrategyBlock, StrategyCategoryDef, StrategyStep } from '@/types/db';
+import type { StrategyStep } from '@/types/db';
 
 /**
  * The strategy builder's vocabulary. A trade's strategy is an ordered chain of
@@ -7,67 +7,39 @@ import type { StrategyBlock, StrategyCategoryDef, StrategyStep } from '@/types/d
  * one opaque setup name. That makes every block individually filterable and
  * measurable.
  *
- * Categories and timeframes belong to the user (tables strategy_categories /
- * strategy_settings). What follows are the starting values, also used as the
- * fallback while those tables do not exist yet.
+ * There is no library: each block is written freshly per trade (category,
+ * name, colour, timeframe) and carries all of that itself.
  */
-
-// Colours avoid green (reads as profit) and violet (reads as "selected").
-export const DEFAULT_CATEGORIES: StrategyCategoryDef[] = [
-  { key: 'context', name: 'Kontext', color: 'gray', position: 0 },
-  { key: 'liquidity', name: 'Liquidität', color: 'amber', position: 1 },
-  { key: 'confirmation', name: 'Bestätigung', color: 'teal', position: 2 },
-  { key: 'entry', name: 'Entry', color: 'blue', position: 3 },
-  { key: 'target', name: 'Ziel', color: 'pink', position: 4 },
-];
-
-export const DEFAULT_TIMEFRAMES = ['1m', '3m', '5m', '15m', '1h', '4h', 'D'];
 
 /**
- * Categories whose blocks usually come several in a row (5m FVG → 1m CISD):
- * after adding one, the palette stays on that category instead of moving on.
+ * Steps saved before 2026-12-07 stored a category key instead of a label and
+ * got their colour from a library. The migration rewrites them; this keeps
+ * them readable in case it has not run yet.
  */
-const REPEATING = new Set(['confirmation', 'target']);
+const LEGACY_CATEGORIES: Record<string, { name: string; color: string }> = {
+  context: { name: 'Kontext', color: 'gray' },
+  liquidity: { name: 'Liquidität', color: 'amber' },
+  confirmation: { name: 'Bestätigung', color: 'teal' },
+  entry: { name: 'Entry', color: 'blue' },
+  target: { name: 'Ziel', color: 'pink' },
+};
 
-/** Category the palette jumps to after a block of `key` was added. */
-export function nextCategory(categories: StrategyCategoryDef[], key: string): string {
-  if (REPEATING.has(key)) return key;
-  const i = categories.findIndex((c) => c.key === key);
-  if (i < 0) return key;
-  return categories[Math.min(i + 1, categories.length - 1)]!.key;
+/** The category as shown on the block. */
+export function categoryLabel(s: StrategyStep): string {
+  if (s.color == null && LEGACY_CATEGORIES[s.cat]) return LEGACY_CATEGORIES[s.cat]!.name;
+  return s.cat;
 }
 
-/** Starter library, written to the user's own table on first use. */
-export const DEFAULT_BLOCKS: StrategyBlock[] = [
-  ...['Daily Bias bullish', 'Daily Bias bearish', 'HTF PD-Array', 'Premium', 'Discount', 'NY AM Killzone', 'London Killzone'].map(
-    (name) => ({ name, category: 'context' }),
-  ),
-  ...[
-    'Asia Session High',
-    'Asia Session Low',
-    'London Session High',
-    'London Session Low',
-    'Previous Day High',
-    'Previous Day Low',
-    'Previous Week High',
-    'Previous Week Low',
-    'Equal Highs',
-    'Equal Lows',
-    'HTF FVG',
-    'Key Level',
-  ].map((name) => ({ name, category: 'liquidity' })),
-  ...['FVG', 'CISD', 'MSS', 'BOS', 'iFVG', 'Order Block', 'Breaker', 'Displacement'].map((name) => ({
-    name,
-    category: 'confirmation',
-  })),
-  ...['Entry', 'Entry im FVG', 'Entry auf CE (50 %)', 'Limit Order', 'Market Entry', 'Retest'].map((name) => ({
-    name,
-    category: 'entry',
-  })),
-  ...['Gegenüberliegende Liquidität', 'Session High / Low', 'Equal Highs / Lows', 'Fixes R-Ziel', 'Draw on Liquidity'].map(
-    (name) => ({ name, category: 'target' }),
-  ),
-];
+/** The block's colour name (a TagColor; unknown values render gray). */
+export function stepColor(s: StrategyStep): string {
+  return s.color ?? LEGACY_CATEGORIES[s.cat]?.color ?? 'gray';
+}
+
+/** Context steps (bias, killzone) — dropped first when a chain must fit one line. */
+export function isContextStep(s: StrategyStep): boolean {
+  const c = categoryLabel(s).trim().toLowerCase();
+  return c === 'context' || c === 'kontext';
+}
 
 /** jsonb from the DB is untrusted shape-wise: keep only well-formed steps. */
 export function normalizeStrategy(raw: unknown): StrategyStep[] {
@@ -78,10 +50,14 @@ export function normalizeStrategy(raw: unknown): StrategyStep[] {
         !!s &&
         typeof s === 'object' &&
         typeof (s as StrategyStep).name === 'string' &&
-        typeof (s as StrategyStep).cat === 'string' &&
-        (s as StrategyStep).cat !== '',
+        (s as StrategyStep).name.trim() !== '',
     )
-    .map((s) => ({ cat: s.cat, name: s.name, tf: s.tf ?? null }));
+    .map((s) => ({
+      cat: typeof s.cat === 'string' ? s.cat : '',
+      name: s.name,
+      tf: typeof s.tf === 'string' && s.tf.trim() !== '' ? s.tf : null,
+      color: typeof s.color === 'string' ? s.color : null,
+    }));
 }
 
 /** "5m FVG" — the timeframe reads as part of the block name. */
@@ -94,52 +70,13 @@ export function strategyText(steps: StrategyStep[]): string {
   return steps.map(stepLabel).join(' → ');
 }
 
-/** Identity of a chain. */
-export function strategySignature(steps: StrategyStep[]): string {
-  return steps.map((s) => `${s.cat}:${s.tf ?? ''}:${s.name}`).join('>');
-}
-
-/** Identity of a single block in filters and stats ("5m FVG" ≠ "1m FVG"). */
-export function stepKey(s: StrategyStep): string {
-  return `${s.cat}:${stepLabel(s)}`;
-}
-
-const UNIT_SECONDS: Record<string, number> = {
-  s: 1,
-  m: 60,
-  h: 3600,
-  d: 86400,
-  w: 604800,
-  mo: 2592000,
-};
-
 /**
- * Length of a timeframe label in seconds, for sorting: "30s", "5m", "1h",
- * "H4", "4H", "D", "1D", "W", "M". Unknown labels sort last (Infinity).
+ * Identity of a single block in filters and stats ("5m FVG" ≠ "1m FVG").
+ * Blocks are typed by hand each time, so case and spacing are ignored —
+ * "liquidity · asia high" and "Liquidity · Asia High" count as one block. The
+ * colour is not part of it: a recoloured block is still the same block.
  */
-export function timeframeSeconds(label: string): number {
-  const t = label.trim();
-  if (t === 'M') return UNIT_SECONDS.mo!; // capital M alone = month, as on TradingView
-  const lower = t.toLowerCase();
-  let m = lower.match(/^(\d+(?:\.\d+)?)\s*(s|sec|m|min|h|d|w|mo)$/);
-  if (m) {
-    const unit = m[2] === 'sec' ? 's' : m[2] === 'min' ? 'm' : m[2]!;
-    return Number(m[1]) * UNIT_SECONDS[unit]!;
-  }
-  m = lower.match(/^(s|m|h|d|w)\s*(\d+)?$/);
-  if (m) return Number(m[2] ?? 1) * UNIT_SECONDS[m[1]!]!;
-  return Infinity;
-}
-
-/** Shortest first; labels that can't be read keep their order at the end. */
-export function sortTimeframes(list: string[]): string[] {
-  return list
-    .map((label, i) => ({ label, i, s: timeframeSeconds(label) }))
-    .sort((a, b) => a.s - b.s || a.i - b.i)
-    .map((x) => x.label);
-}
-
-/** A fresh, stable key for a user-created category. */
-export function newCategoryKey(): string {
-  return `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export function stepKey(s: StrategyStep): string {
+  const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  return `${norm(categoryLabel(s))}:${norm(stepLabel(s))}`;
 }

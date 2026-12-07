@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Money } from '@/components/ui';
-import { StepPill, useBlockStyle, useStrategyCategories } from '@/features/trades/strategy/StrategyFlow';
+import { StepPill, stepStyle } from '@/features/trades/strategy/StrategyFlow';
 import type { BlockStat } from '@/features/metrics/types';
 
 interface BlockBreakdownProps {
@@ -17,14 +17,9 @@ const COLLAPSED = 8;
  */
 export function BlockBreakdown({ data, currency }: BlockBreakdownProps) {
   const [all, setAll] = useState(false);
-  const styleOf = useBlockStyle();
-  const { categories } = useStrategyCategories();
-  // Steps of a deleted category sort last.
-  const order = (b: BlockStat) => {
-    const i = categories.findIndex((c) => c.key === b.step.cat);
-    return i < 0 ? categories.length : i;
-  };
-  const rows = [...data].sort((a, b) => order(a) - order(b) || b.count - a.count);
+  // Blocks are typed freely per trade, so there is no fixed category order:
+  // the most used blocks come first.
+  const rows = [...data].sort((a, b) => b.count - a.count || a.step.name.localeCompare(b.step.name));
   const shown = all ? rows : rows.slice(0, COLLAPSED);
 
   const GRID = 'grid grid-cols-[minmax(0,1fr)_3rem_minmax(6rem,10rem)_4rem_6rem] items-center gap-3';
@@ -42,7 +37,7 @@ export function BlockBreakdown({ data, currency }: BlockBreakdownProps) {
         const decided = b.wins + b.losses;
         const wr = decided > 0 ? b.wins / decided : null;
         const avgR = b.rCount > 0 ? b.rSum / b.rCount : null;
-        const chip = <StepPill step={b.step} style={styleOf(b.step)} />;
+        const chip = <StepPill step={b.step} style={stepStyle(b.step)} />;
         const bar = (
           <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border">
             {wr !== null && (

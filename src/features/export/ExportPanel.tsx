@@ -8,7 +8,7 @@ import { newsLabel } from '@/lib/newsImpact';
 import { strategyText } from '@/lib/strategy';
 
 const TRADE_COLUMNS = [
-  'id', 'account_id', 'kind', 'asset', 'trade_date', 'exec_time', 'pnl', 'rating', 'direction',
+  'id', 'account_id', 'kind', 'title', 'asset', 'trade_date', 'exec_time', 'pnl', 'rating', 'direction',
   'r_multiple', 'strategy', 'setups', 'smt', 'confidence', 'news', 'week_events', 'notes', 'created_at',
 ];
 const ACCOUNT_COLUMNS = ['id', 'name', 'account_type', 'starting_capital', 'currency', 'created_at'];

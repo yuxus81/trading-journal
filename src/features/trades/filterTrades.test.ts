@@ -21,6 +21,7 @@ function t(p: Partial<Trade>): Trade {
     account_id: 'a',
     user_id: 'u',
     asset: 'MNQ',
+    title: null,
     trade_date: '2026-01-01',
     exec_time: null,
     pnl: 0,
@@ -56,11 +57,12 @@ describe('filterTrades', () => {
     expect(filterTrades(all, { ...base, result: 'losses' })).toEqual([loss]);
   });
 
+  // Old-format steps (category key, no colour) — keys come from the German label.
   it('requires every selected block (AND), timeframe included', () => {
-    expect(filterTrades(all, { ...base, blocks: ['liquidity:Asia Session High'] })).toHaveLength(3);
+    expect(filterTrades(all, { ...base, blocks: ['liquidität:asia session high'] })).toHaveLength(3);
     expect(
-      filterTrades(all, { ...base, blocks: ['liquidity:Asia Session High', 'confirmation:5m FVG'] }),
+      filterTrades(all, { ...base, blocks: ['liquidität:asia session high', 'bestätigung:5m fvg'] }),
     ).toEqual([win]);
-    expect(filterTrades(all, { ...base, blocks: ['confirmation:1m FVG'] })).toEqual([]);
+    expect(filterTrades(all, { ...base, blocks: ['bestätigung:1m fvg'] })).toEqual([]);
   });
 });

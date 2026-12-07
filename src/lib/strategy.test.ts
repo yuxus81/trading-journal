@@ -1,71 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CATEGORIES, nextCategory, normalizeStrategy, sortTimeframes, timeframeSeconds } from './strategy';
-
-describe('timeframeSeconds', () => {
-  it('reads the usual spellings', () => {
-    expect(timeframeSeconds('30s')).toBe(30);
-    expect(timeframeSeconds('1m')).toBe(60);
-    expect(timeframeSeconds('15min')).toBe(900);
-    expect(timeframeSeconds('1h')).toBe(3600);
-    expect(timeframeSeconds('4H')).toBe(4 * 3600);
-    expect(timeframeSeconds('H4')).toBe(4 * 3600);
-    expect(timeframeSeconds('D')).toBe(86400);
-    expect(timeframeSeconds('1D')).toBe(86400);
-    expect(timeframeSeconds('W')).toBe(604800);
-  });
-
-  it('treats a lone capital M as month, lowercase m as minute', () => {
-    expect(timeframeSeconds('M')).toBeGreaterThan(timeframeSeconds('W'));
-    expect(timeframeSeconds('m')).toBe(60);
-  });
-
-  it('puts unreadable labels last', () => {
-    expect(timeframeSeconds('Asia')).toBe(Infinity);
-  });
-});
-
-describe('sortTimeframes', () => {
-  it('orders shortest first and keeps unknown labels at the end in their order', () => {
-    expect(sortTimeframes(['D', 'Asia', '5m', '1h', '30s', 'x', '2m'])).toEqual(['30s', '2m', '5m', '1h', 'D', 'Asia', 'x']);
-  });
-});
-
-describe('nextCategory', () => {
-  it('moves on by position', () => {
-    expect(nextCategory(DEFAULT_CATEGORIES, 'context')).toBe('liquidity');
-    expect(nextCategory(DEFAULT_CATEGORIES, 'liquidity')).toBe('confirmation');
-    expect(nextCategory(DEFAULT_CATEGORIES, 'entry')).toBe('target');
-  });
-
-  it('stays on categories that usually repeat', () => {
-    expect(nextCategory(DEFAULT_CATEGORIES, 'confirmation')).toBe('confirmation');
-    expect(nextCategory(DEFAULT_CATEGORIES, 'target')).toBe('target');
-  });
-
-  it('follows a custom order and stays on the last category', () => {
-    const cats = [
-      { key: 'c_a', name: 'A', color: 'blue', position: 0 },
-      { key: 'c_b', name: 'B', color: 'teal', position: 1 },
-    ];
-    expect(nextCategory(cats, 'c_a')).toBe('c_b');
-    expect(nextCategory(cats, 'c_b')).toBe('c_b');
-    expect(nextCategory(cats, 'gone')).toBe('gone');
-  });
-});
+import { categoryLabel, isContextStep, normalizeStrategy, stepColor, stepKey } from './strategy';
 
 describe('normalizeStrategy', () => {
-  it('accepts own category keys and drops malformed steps', () => {
+  it('keeps free-typed blocks with their own category and colour', () => {
     expect(
       normalizeStrategy([
-        { cat: 'c_x1', name: 'Mein Block', tf: '2m' },
-        { cat: '', name: 'leer' },
+        { cat: 'Liquidity', name: 'Asia High', tf: '', color: 'amber' },
+        { cat: '', name: 'Entry', tf: '1m', color: 'blue' },
+        { cat: 'Liquidity', name: '   ' },
         { name: 'ohne cat' },
         null,
-        { cat: 'liquidity', name: 'Asia High' },
       ]),
     ).toEqual([
-      { cat: 'c_x1', name: 'Mein Block', tf: '2m' },
-      { cat: 'liquidity', name: 'Asia High', tf: null },
+      { cat: 'Liquidity', name: 'Asia High', tf: null, color: 'amber' },
+      { cat: '', name: 'Entry', tf: '1m', color: 'blue' },
+      { cat: '', name: 'ohne cat', tf: null, color: null },
     ]);
+  });
+});
+
+describe('legacy steps (before the 2026-12-07 migration)', () => {
+  it('shows the old category key as its German name and colour', () => {
+    const old = { cat: 'liquidity', name: 'PDH', tf: null, color: null };
+    expect(categoryLabel(old)).toBe('Liquidität');
+    expect(stepColor(old)).toBe('amber');
+  });
+
+  it('leaves a typed category alone even if it matches an old key', () => {
+    const typed = { cat: 'liquidity', name: 'PDH', tf: null, color: 'red' };
+    expect(categoryLabel(typed)).toBe('liquidity');
+    expect(stepColor(typed)).toBe('red');
+  });
+
+  it('falls back to gray for unknown blocks without colour', () => {
+    expect(stepColor({ cat: 'c_x1', name: 'X', color: null })).toBe('gray');
+  });
+});
+
+describe('stepKey', () => {
+  it('counts hand-typed spellings of one block as the same block', () => {
+    const a = { cat: 'Liquidity', name: 'Asia  High', tf: null, color: 'amber' };
+    const b = { cat: ' liquidity', name: 'asia high', tf: null, color: 'pink' };
+    expect(stepKey(a)).toBe(stepKey(b));
+  });
+
+  it('keeps timeframes apart', () => {
+    expect(stepKey({ cat: 'Confirmation', name: 'FVG', tf: '5m' })).not.toBe(
+      stepKey({ cat: 'Confirmation', name: 'FVG', tf: '1m' }),
+    );
+  });
+});
+
+describe('isContextStep', () => {
+  it('recognises context in English and German', () => {
+    expect(isContextStep({ cat: 'Context', name: 'Bias', color: 'gray' })).toBe(true);
+    expect(isContextStep({ cat: 'Kontext', name: 'Bias', color: 'gray' })).toBe(true);
+    expect(isContextStep({ cat: 'context', name: 'Bias', color: null })).toBe(true);
+    expect(isContextStep({ cat: 'Liquidity', name: 'PDH', color: 'amber' })).toBe(false);
   });
 });

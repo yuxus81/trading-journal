@@ -30,7 +30,8 @@ create table trades (
   id uuid primary key default gen_random_uuid(),
   account_id uuid not null references accounts(id) on delete cascade,
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  asset text not null,                             -- e.g. 'MNQ', 'MES' or custom
+  asset text not null,                             -- e.g. 'MNQ', 'MES' or custom; '' for Learning entries
+  title text,                                      -- optional own name, e.g. 'Pre NFP'
   trade_date date not null,
   exec_time time,                                  -- execution time of day
   pnl numeric not null,                            -- typed manually
@@ -43,8 +44,8 @@ create table trades (
   smt boolean not null default false,              -- SMT confluence present, independent of setup
   confidence smallint check (confidence between 1 and 10),  -- optional
   notes text,                                      -- psychology / mistake notes, optional
-  kind text not null default 'trade' check (kind in ('trade','missed')),  -- missed = missed trade / learning, never counted
-  strategy jsonb not null default '[]'::jsonb,     -- ordered strategy chain: [{cat,name,tf?}, …]
+  kind text not null default 'trade' check (kind in ('trade','missed')),  -- missed = Learning (missed trade, no-trade day), never counted
+  strategy jsonb not null default '[]'::jsonb,     -- ordered chain, each block self-contained: [{cat,name,tf,color}, …]
   created_at timestamptz not null default now()
 );
 
@@ -75,7 +76,9 @@ create table news_tags (
   unique (user_id, name)
 );
 
--- STRATEGY BLOCKS (the user's building-block library for the strategy chain)
+-- STRATEGY BLOCKS / CATEGORIES / SETTINGS — unused since 2026-12-07 (blocks are now
+-- written freshly per trade and stored on the step). Kept so no data is lost.
+-- STRATEGY BLOCKS (former building-block library)
 create table strategy_blocks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,

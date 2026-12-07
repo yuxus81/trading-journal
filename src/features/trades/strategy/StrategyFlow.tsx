@@ -1,8 +1,6 @@
-import { useMemo } from 'react';
 import { ArrowRightIcon, TAG_COLOR_LIST, type TagColor } from '@/components/ui';
-import { DEFAULT_CATEGORIES, strategyText } from '@/lib/strategy';
-import { useStrategyLibrary } from '../useStrategyBlocks';
-import type { StrategyCategoryDef, StrategyStep } from '@/types/db';
+import { categoryLabel, isContextStep, stepColor, strategyText } from '@/lib/strategy';
+import type { StrategyStep } from '@/types/db';
 
 export interface BlockStyle {
   block: string;
@@ -99,41 +97,14 @@ export function styleForColor(c: unknown): BlockStyle {
   return isTagColor(c) ? COLOR_STYLE[c] : COLOR_STYLE.gray;
 }
 
-/** The user's categories (sorted by position) plus a lookup by key. */
-export function useStrategyCategories(): {
-  categories: StrategyCategoryDef[];
-  byKey: Map<string, StrategyCategoryDef>;
-} {
-  const { data } = useStrategyLibrary();
-  return useMemo(() => {
-    const categories = data?.categories ?? DEFAULT_CATEGORIES;
-    return { categories, byKey: new Map(categories.map((c) => [c.key, c])) };
-  }, [data]);
-}
-
-/**
- * Resolves a block's look: its own colour from the library if it has one,
- * otherwise its category's. Trades store block names, not colours, so a
- * recolour shows up on every past trade too. A step whose category was
- * deleted shows in gray.
- */
-export function useBlockStyle(): (step: { cat: string; name: string }) => BlockStyle {
-  const { data } = useStrategyLibrary();
-  return useMemo(() => {
-    const own = new Map<string, TagColor>();
-    for (const b of data?.blocks ?? []) if (isTagColor(b.color)) own.set(`${b.category}:${b.name}`, b.color);
-    const catColor = new Map((data?.categories ?? DEFAULT_CATEGORIES).map((c) => [c.key, c.color]));
-    return (step) => {
-      const c = own.get(`${step.cat}:${step.name}`);
-      return c ? COLOR_STYLE[c] : styleForColor(catColor.get(step.cat));
-    };
-  }, [data]);
+/** A block's look, from the colour it was written with. */
+export function stepStyle(step: StrategyStep): BlockStyle {
+  return styleForColor(stepColor(step));
 }
 
 /** One block of the chain as a small card: role on top, name below, timeframe as a badge. */
 export function StepCard({ step, style, className = '' }: { step: StrategyStep; style: BlockStyle; className?: string }) {
-  const { byKey } = useStrategyCategories();
-  const label = byKey.get(step.cat)?.name;
+  const label = categoryLabel(step);
   return (
     <span
       className={`inline-flex min-w-[4.5rem] flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left ${style.block} ${className}`}
@@ -182,12 +153,11 @@ interface StrategyFlowProps {
 
 /** Read-only rendering of a strategy chain. */
 export function StrategyFlow({ steps, variant = 'card', singleLine = false }: StrategyFlowProps) {
-  const styleOf = useBlockStyle();
   if (steps.length === 0) return null;
   if (variant === 'compact') {
     // On one line the context (bias, killzone) would push out the part that
     // tells trades apart — liquidity and confirmation. The title keeps it all.
-    const shown = singleLine && steps.some((s) => s.cat !== 'context') ? steps.filter((s) => s.cat !== 'context') : steps;
+    const shown = singleLine && steps.some((s) => !isContextStep(s)) ? steps.filter((s) => !isContextStep(s)) : steps;
     return (
       <span
         className={
@@ -201,7 +171,7 @@ export function StrategyFlow({ steps, variant = 'card', singleLine = false }: St
           // Arrow and block wrap together, so a line never ends on a dangling arrow.
           <span key={i} className="inline-flex shrink-0 items-center gap-1 pr-1">
             {i > 0 && <FlowArrow small />}
-            <StepPill step={step} style={styleOf(step)} />
+            <StepPill step={step} style={stepStyle(step)} />
           </span>
         ))}
       </span>
@@ -212,7 +182,7 @@ export function StrategyFlow({ steps, variant = 'card', singleLine = false }: St
       {steps.map((step, i) => (
         <span key={i} className="inline-flex items-center">
           {i > 0 && <FlowArrow />}
-          <StepCard step={step} style={styleOf(step)} />
+          <StepCard step={step} style={stepStyle(step)} />
         </span>
       ))}
     </div>

@@ -29,7 +29,7 @@ export function TradesPage() {
   const account = accounts?.find((a) => a.id === activeAccountId) ?? null;
   const currency = account?.currency ?? 'USD';
 
-  const assets = useMemo(() => [...new Set((trades ?? []).map((t) => t.asset))], [trades]);
+  const assets = useMemo(() => [...new Set((trades ?? []).filter((t) => t.asset.trim() && !isMissed(t)).map((t) => t.asset))], [trades]);
   const filtered = useMemo(() => filterTrades(trades ?? [], filters), [trades, filters]);
 
   const newTrade = () => navigate('/trades/new', { state: { backgroundLocation: location } });

@@ -36,9 +36,13 @@ export function isNoTrade(t: Trade): boolean {
   return t.asset.trim().toLowerCase() === 'no trade';
 }
 
-/** Missed trades / learnings: logged with a hypothetical PnL, never counted. */
+/**
+ * Learnings (missed trades, days without a position): never counted. Old
+ * "No Trade" rows count as Learning too — the 2026-12-07 migration turns them
+ * into kind 'missed', this covers them until it has run.
+ */
 export function isMissed(t: Trade): boolean {
-  return t.kind === 'missed';
+  return t.kind === 'missed' || isNoTrade(t);
 }
 
 /** Entries that count as real trades in metrics, balance and calendar. */

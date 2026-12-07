@@ -19,6 +19,7 @@ import { uploadImage, removeImages } from '@/api/storage';
 import { addTradeImage, deleteTradeImage } from '@/api/tradeImages';
 import { MissingMigrationError } from '@/api/trades';
 import { isNoTrade } from '@/features/metrics/calc';
+import { categoryLabel } from '@/lib/strategy';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -39,10 +40,13 @@ import {
 import type { Direction, NewTrade, StrategyStep, Trade, UpdateTrade } from '@/types/db';
 
 const DEFAULT_ASSETS = ['MNQ', 'MES'];
-const NO_TRADE_ASSET = 'No Trade';
 
-/** What the entry is. "No Trade" keeps its old storage (asset = "No Trade"). */
-type EntryKind = 'trade' | 'missed' | 'notrade';
+/**
+ * What the entry is. A Learning (stored as kind 'missed') covers a missed
+ * trade and a day without a position alike: no asset, no result, never counted.
+ * Old "No Trade" rows (asset = "No Trade") open as Learning too.
+ */
+type EntryKind = 'trade' | 'learning';
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -72,10 +76,10 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
   const toast = useToast();
   const queryClient = useQueryClient();
 
-  const [kind, setKind] = useState<EntryKind>(
-    initial ? (isNoTrade(initial) ? 'notrade' : initial.kind === 'missed' ? 'missed' : 'trade') : 'trade',
-  );
-  const [asset, setAsset] = useState(initial && !isNoTrade(initial) ? initial.asset : '');
+  const initialIsLearning = !!initial && (initial.kind === 'missed' || isNoTrade(initial));
+  const [kind, setKind] = useState<EntryKind>(initialIsLearning ? 'learning' : 'trade');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [asset, setAsset] = useState(initial && !initialIsLearning ? initial.asset : '');
   const [tradeDate, setTradeDate] = useState(initial?.trade_date ?? today());
   const [execTime, setExecTime] = useState(initial?.exec_time?.slice(0, 5) ?? '');
   const [pnl, setPnl] = useState(initial && !(initial.kind === 'missed' && initial.pnl === 0) ? String(initial.pnl) : '');
@@ -103,46 +107,55 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
   const [saving, setSaving] = useState(false);
 
   const isTrade = kind === 'trade';
-  const isMissed = kind === 'missed';
-  const isNoTradeEntry = kind === 'notrade';
+  const isLearning = kind === 'learning';
 
   const assetSuggestions = useMemo(() => {
     const used = new Set(DEFAULT_ASSETS);
     trades?.forEach((t) => {
-      if (!isNoTrade(t)) used.add(t.asset);
+      if (t.kind === 'trade' && !isNoTrade(t) && t.asset.trim()) used.add(t.asset);
     });
     return [...used];
   }, [trades]);
 
+  // Typing help for the strategy blocks: what was written on earlier trades.
+  const strategySuggestions = useMemo(() => {
+    const categories: string[] = [];
+    const names: string[] = [];
+    for (const t of trades ?? [])
+      for (const st of t.strategy) {
+        const c = categoryLabel(st).trim();
+        if (c) categories.push(c);
+        names.push(st.name);
+      }
+    return { categories, names };
+  }, [trades]);
+
   const submit = async () => {
-    if (!isNoTradeEntry && !asset.trim()) return toast('Bitte ein Asset angeben.', 'error');
+    if (isTrade && !asset.trim()) return toast('Bitte ein Asset angeben.', 'error');
     if (!tradeDate) return toast('Bitte ein Datum angeben.', 'error');
     if (isTrade && (pnl.trim() === '' || Number.isNaN(Number(pnl)))) return toast('Bitte einen gültigen PnL angeben.', 'error');
     if (!initial && !activeAccountId) return toast('Kein Konto gewählt.', 'error');
 
-    // A missed trade records what was seen, not a result: no PnL, R, confidence
-    // or rating to fill in. Values an older missed entry already has are kept
-    // as they are; nothing typed in trade mode leaks into a missed entry.
-    const keptMissed = initial?.kind === 'missed' ? initial : null;
+    // A Learning records what was seen, not a result: no asset, PnL, R,
+    // confidence or rating to fill in. Values an older entry already has are
+    // kept as they are; nothing typed in trade mode leaks into a Learning.
+    const kept = initialIsLearning ? initial : null;
     const fields = {
-      kind: isMissed ? ('missed' as const) : ('trade' as const),
-      asset: isNoTradeEntry ? NO_TRADE_ASSET : asset.trim(),
+      kind: isLearning ? ('missed' as const) : ('trade' as const),
+      title: title.trim() || null,
+      asset: isLearning ? (kept && !isNoTrade(kept) ? kept.asset : '') : asset.trim(),
       trade_date: tradeDate,
       exec_time: execTime ? execTime : null,
-      pnl: isMissed ? (keptMissed?.pnl ?? 0) : isNoTradeEntry || pnl.trim() === '' ? 0 : Number(pnl),
-      rating: isMissed ? (keptMissed?.rating ?? null) : isNoTradeEntry ? null : rating,
+      pnl: isLearning ? (kept?.pnl ?? 0) : Number(pnl),
+      rating: isLearning ? (kept?.rating ?? null) : rating,
       news,
       week_events: weekEvents,
-      direction: isNoTradeEntry ? null : direction,
-      r_multiple: isMissed
-        ? (keptMissed?.r_multiple ?? null)
-        : isNoTradeEntry || rMultiple.trim() === ''
-          ? null
-          : Number(rMultiple),
-      setups: isNoTradeEntry ? [] : legacySetups,
-      strategy: isNoTradeEntry ? [] : strategy,
-      smt: isNoTradeEntry ? false : smt,
-      confidence: isMissed ? (keptMissed?.confidence ?? null) : isNoTradeEntry ? null : confidence,
+      direction,
+      r_multiple: isLearning ? (kept?.r_multiple ?? null) : rMultiple.trim() === '' ? null : Number(rMultiple),
+      setups: legacySetups,
+      strategy,
+      smt,
+      confidence: isLearning ? (kept?.confidence ?? null) : confidence,
       notes: notes.trim() || null,
     };
 
@@ -171,14 +184,16 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
         queryClient.invalidateQueries({ queryKey: ['tradeImages', tradeId] });
       }
 
-      toast(initial ? 'Eintrag aktualisiert.' : isMissed ? 'Missed Trade gespeichert.' : 'Trade gespeichert.', 'success');
+      toast(initial ? 'Eintrag aktualisiert.' : isLearning ? 'Learning gespeichert.' : 'Trade gespeichert.', 'success');
       onDone();
     } catch (err) {
       if (err instanceof MissingMigrationError) {
         toast(
-          err.column === 'kind'
-            ? 'Missed Trades brauchen erst das Datenbank-Update (Migration 2026-12-02).'
-            : 'Die Strategie-Kette braucht erst das Datenbank-Update (Migration 2026-12-02).',
+          err.column === 'title'
+            ? 'Der Titel braucht erst das Datenbank-Update (Migration 2026-12-07).'
+            : err.column === 'kind'
+              ? 'Learnings brauchen erst das Datenbank-Update (Migration 2026-12-02).'
+              : 'Die Strategie-Kette braucht erst das Datenbank-Update (Migration 2026-12-02).',
           'error',
         );
       } else {
@@ -204,21 +219,27 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
           className="w-full sm:w-auto"
           options={[
             { value: 'trade', label: 'Trade' },
-            { value: 'missed', label: 'Missed / Learning', shortLabel: 'Missed', icon: <LightbulbIcon width={14} height={14} /> },
-            { value: 'notrade', label: 'No Trade' },
+            { value: 'learning', label: 'Learning', icon: <LightbulbIcon width={14} height={14} /> },
           ]}
         />
-        {!isTrade && (
+        {isLearning && (
           <p className="animate-fade-in text-xs leading-relaxed text-text-dim">
-            {isMissed
-              ? 'Zählt nicht in Statistik, Kontostand und Kalender. Halte fest, was du gesehen hast und warum du nicht drin warst.'
-              : 'Ein Tag ohne Position. Zählt nicht in die Statistik, bleibt aber im Journal.'}
+            Verpasster Trade oder Tag ohne Position. Zählt nicht in Statistik, Kontostand und Kalender — halte fest,
+            was du gesehen hast und was du daraus mitnimmst.
           </p>
         )}
       </div>
 
+      <Input
+        label="Titel (optional)"
+        value={title}
+        maxLength={80}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="z. B. Pre NFP"
+      />
+
       <div className="grid grid-cols-2 gap-4">
-        {!isNoTradeEntry && (
+        {isTrade && (
           <Combobox
             label="Asset"
             value={asset}
@@ -244,95 +265,91 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
         <Input label="Uhrzeit (optional)" type="time" value={execTime} onChange={(e) => setExecTime(e.target.value)} />
       </div>
 
-      {!isNoTradeEntry && (
-        <>
-          <div className="grid grid-cols-2 items-end gap-4">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm text-text-muted">Richtung</span>
-              {/* Not a Segmented control: this field is tri-state — clicking the
-                  selected side clears it back to "no direction recorded". */}
-              <div className="grid grid-cols-2 rounded-input border border-border bg-bg p-1">
-                {(['long', 'short'] as Direction[]).map((d) => {
-                  const on = direction === d;
-                  const Icon = d === 'long' ? ArrowUpIcon : ArrowDownIcon;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setDirection((cur) => (cur === d ? null : d))}
-                      className={`flex h-8 items-center justify-center gap-1.5 rounded-[7px] px-3 text-sm font-medium transition-all duration-200 ${
-                        !on
-                          ? 'text-text-muted hover:text-text'
-                          : d === 'long'
-                            ? 'bg-profit/15 text-profit ring-1 ring-inset ring-profit/40'
-                            : 'bg-loss/15 text-loss ring-1 ring-inset ring-loss/40'
-                      }`}
-                    >
-                      <Icon width={14} height={14} />
-                      {d === 'long' ? 'Long' : 'Short'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            {isTrade && (
-              <Input
-                label="R-Multiple"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                value={rMultiple}
-                onChange={(e) => setRMultiple(e.target.value)}
-                placeholder="z. B. 2.5"
-              />
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <StrategyBuilder value={strategy} onChange={setStrategy} />
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={smt}
-                onClick={() => setSmt((v) => !v)}
-                className={`inline-flex h-7 w-fit items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-                  smt
-                    ? 'border-brand/40 bg-brand/15 text-brand'
-                    : 'border-border text-text-dim hover:border-border-strong hover:text-text-muted'
-                }`}
-              >
-                <span
-                  className={`grid h-3.5 w-3.5 place-items-center rounded-[3px] border ${
-                    smt ? 'border-brand bg-brand text-bg' : 'border-border-strong'
+      <div className="grid grid-cols-2 items-end gap-4">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm text-text-muted">Richtung</span>
+          {/* Not a Segmented control: this field is tri-state — clicking the
+              selected side clears it back to "no direction recorded". */}
+          <div className="grid grid-cols-2 rounded-input border border-border bg-bg p-1">
+            {(['long', 'short'] as Direction[]).map((d) => {
+              const on = direction === d;
+              const Icon = d === 'long' ? ArrowUpIcon : ArrowDownIcon;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setDirection((cur) => (cur === d ? null : d))}
+                  className={`flex h-8 items-center justify-center gap-1.5 rounded-[7px] px-3 text-sm font-medium transition-all duration-200 ${
+                    !on
+                      ? 'text-text-muted hover:text-text'
+                      : d === 'long'
+                        ? 'bg-profit/15 text-profit ring-1 ring-inset ring-profit/40'
+                        : 'bg-loss/15 text-loss ring-1 ring-inset ring-loss/40'
                   }`}
                 >
-                  {smt && <CheckIcon width={9} height={9} />}
-                </span>
-                SMT bestätigt
-              </button>
-              {legacySetups.length > 0 && (
-                <span className="flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
-                  Altes Setup-Tag:
-                  {legacySetups.map((s) => (
-                    <span key={s} className="inline-flex items-center gap-0.5">
-                      <Tag label={s} color={setups?.find((x) => x.name === s)?.color} />
-                      <button
-                        type="button"
-                        aria-label={`${s} entfernen`}
-                        onClick={() => setLegacySetups((cur) => cur.filter((n) => n !== s))}
-                        className="grid h-5 w-5 place-items-center rounded text-text-dim hover:text-loss"
-                      >
-                        <CloseIcon width={10} height={10} />
-                      </button>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </div>
+                  <Icon width={14} height={14} />
+                  {d === 'long' ? 'Long' : 'Short'}
+                </button>
+              );
+            })}
           </div>
-        </>
-      )}
+        </div>
+        {isTrade && (
+          <Input
+            label="R-Multiple"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={rMultiple}
+            onChange={(e) => setRMultiple(e.target.value)}
+            placeholder="z. B. 2.5"
+          />
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <StrategyBuilder value={strategy} onChange={setStrategy} suggestions={strategySuggestions} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={smt}
+            onClick={() => setSmt((v) => !v)}
+            className={`inline-flex h-7 w-fit items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+              smt
+                ? 'border-brand/40 bg-brand/15 text-brand'
+                : 'border-border text-text-dim hover:border-border-strong hover:text-text-muted'
+            }`}
+          >
+            <span
+              className={`grid h-3.5 w-3.5 place-items-center rounded-[3px] border ${
+                smt ? 'border-brand bg-brand text-bg' : 'border-border-strong'
+              }`}
+            >
+              {smt && <CheckIcon width={9} height={9} />}
+            </span>
+            SMT bestätigt
+          </button>
+          {legacySetups.length > 0 && (
+            <span className="flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
+              Altes Setup-Tag:
+              {legacySetups.map((s) => (
+                <span key={s} className="inline-flex items-center gap-0.5">
+                  <Tag label={s} color={setups?.find((x) => x.name === s)?.color} />
+                  <button
+                    type="button"
+                    aria-label={`${s} entfernen`}
+                    onClick={() => setLegacySetups((cur) => cur.filter((n) => n !== s))}
+                    className="grid h-5 w-5 place-items-center rounded text-text-dim hover:text-loss"
+                  >
+                    <CloseIcon width={10} height={10} />
+                  </button>
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+      </div>
 
       <TagPicker
         label="News"
@@ -420,11 +437,11 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
       <ImageUploader value={images} onChange={setImages} />
 
       <Textarea
-        label={isMissed ? 'Was lerne ich daraus?' : 'Psychologie / Fehler-Notizen'}
+        label={isLearning ? 'Was lerne ich daraus?' : 'Psychologie / Fehler-Notizen'}
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         rows={4}
-        placeholder={isMissed ? 'z. B. Setup war da, aber ich habe auf die zweite Bestätigung gewartet …' : undefined}
+        placeholder={isLearning ? 'z. B. Setup war da, aber ich habe auf die zweite Bestätigung gewartet …' : undefined}
       />
 
       <div className="flex justify-end gap-2 border-t border-border pt-4">

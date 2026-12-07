@@ -1,26 +1,17 @@
 export type AccountType = 'backtest' | 'demo' | 'eval' | 'funded' | 'live';
 export type Direction = 'long' | 'short';
-/** 'trade' = executed position; 'missed' = missed trade / learning, never counted in metrics. */
+/** 'trade' = executed position; 'missed' = Learning (missed trade, no-trade day), never counted in metrics. */
 export type TradeKind = 'trade' | 'missed';
-/** Key of one of the user's strategy categories (strategy_categories.key). */
-export type StrategyCategory = string;
-
-/** A strategy category as the user defined it: renameable, recolourable, ordered. */
-export interface StrategyCategoryDef {
-  id?: string;
-  /** Stable identity stored on blocks and trade steps; never changes on rename. */
-  key: string;
-  name: string;
-  /** TagColor */
-  color: string;
-  position: number;
-}
-
-/** One building block in a trade's strategy chain, e.g. { cat: 'confirmation', name: 'FVG', tf: '5m' }. */
+/**
+ * One building block in a trade's strategy chain, written freshly for each
+ * trade: { cat: 'Liquidity', name: 'Asia Session High', tf: null, color: 'amber' }.
+ * `cat` is the category as typed (may be empty), `color` a TagColor.
+ */
 export interface StrategyStep {
-  cat: StrategyCategory;
+  cat: string;
   name: string;
   tf?: string | null;
+  color?: string | null;
 }
 
 export interface Account {
@@ -37,7 +28,10 @@ export interface Trade {
   id: string;
   account_id: string;
   user_id: string;
+  /** '' for Learning entries. */
   asset: string;
+  /** Optional own name, e.g. "Pre NFP". */
+  title: string | null;
   trade_date: string;
   exec_time: string | null;
   pnl: number;
@@ -85,15 +79,6 @@ export interface WeekEvent {
   name: string;
   color: string;
   created_at: string;
-}
-
-/** A reusable block in the strategy builder library. */
-export interface StrategyBlock {
-  id?: string;
-  name: string;
-  category: StrategyCategory;
-  /** Own colour (TagColor); null/absent = the category's colour. */
-  color?: string | null;
 }
 
 export type NewAccount = Pick<Account, 'name' | 'account_type' | 'starting_capital' | 'currency'>;

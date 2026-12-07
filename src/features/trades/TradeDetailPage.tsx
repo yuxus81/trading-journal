@@ -1,3 +1,4 @@
+import { isMissed } from '@/features/metrics/calc';
 import { useState } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { useTrade, useTradeImages, useDeleteTrade } from './useTrades';
@@ -68,7 +69,7 @@ export function TradeDetailPage() {
 
   const account = accounts?.find((a) => a.id === trade.account_id);
   const currency = account?.currency ?? 'USD';
-  const missed = trade.kind === 'missed';
+  const missed = isMissed(trade);
   const win = !missed && trade.pnl > 0;
   const flat = missed || trade.pnl === 0;
 
@@ -96,14 +97,23 @@ export function TradeDetailPage() {
             <ChevronLeftIcon width={15} height={15} />
             Trades
           </Link>
-          <div className="mt-2 flex items-center gap-2">
-            <InstrumentBadge asset={trade.asset} />
-            {missed && <MissedBadge />}
-            <h1 className="num text-xl font-semibold text-text">
-              {formatDate(trade.trade_date)}
-              {trade.exec_time && <span className="text-text-muted"> · {trade.exec_time.slice(0, 5)}</span>}
-            </h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {missed ? <MissedBadge /> : <InstrumentBadge asset={trade.asset} />}
+            {trade.title ? (
+              <h1 className="text-xl font-semibold text-text">{trade.title}</h1>
+            ) : (
+              <h1 className="num text-xl font-semibold text-text">
+                {formatDate(trade.trade_date)}
+                {trade.exec_time && <span className="text-text-muted"> · {trade.exec_time.slice(0, 5)}</span>}
+              </h1>
+            )}
           </div>
+          {trade.title && (
+            <p className="num mt-1 text-sm text-text-muted">
+              {formatDate(trade.trade_date)}
+              {trade.exec_time && <span className="text-text-dim"> · {trade.exec_time.slice(0, 5)}</span>}
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={onEdit}>
@@ -129,7 +139,7 @@ export function TradeDetailPage() {
         />
         <div className="relative">
           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">
-            {missed ? 'Missed Trade · zählt nicht' : 'Ergebnis'}
+            {missed ? 'Learning · zählt nicht' : 'Ergebnis'}
           </div>
           {missed ? (
             <div className="mt-2 text-xl font-semibold leading-tight text-text-muted">Kein Ergebnis — Learning</div>

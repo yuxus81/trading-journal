@@ -1,3 +1,4 @@
+import { isMissed } from '@/features/metrics/calc';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -100,7 +101,7 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
   // Every P&L cell also draws a bar scaled against the biggest move in view,
   // so size is readable without reading the digits.
   const maxAbs = useMemo(
-    () => Math.max(...trades.filter((t) => t.kind !== 'missed').map((t) => Math.abs(t.pnl)), 1),
+    () => Math.max(...trades.filter((t) => !isMissed(t)).map((t) => Math.abs(t.pnl)), 1),
     [trades],
   );
 
@@ -154,7 +155,7 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 key={t.id}
                 onClick={() => navigate(`/trades/${t.id}`)}
                 className={`group cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-raised ${
-                  t.kind === 'missed' ? 'bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(255,255,255,0.018)_6px_12px)]' : ''
+                  isMissed(t) ? 'bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(255,255,255,0.018)_6px_12px)]' : ''
                 }`}
               >
                 <td className="relative px-4 py-2.5">
@@ -163,9 +164,13 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                     aria-hidden
                     className="absolute inset-y-0 left-0 w-0.5 scale-y-0 bg-brand transition-transform duration-200 group-hover:scale-y-100"
                   />
-                  <span className="flex items-center gap-1.5">
-                    <InstrumentBadge asset={t.asset} />
-                    {t.kind === 'missed' && <MissedBadge iconOnly />}
+                  <span className="flex flex-col items-start gap-1">
+                    {isMissed(t) ? <MissedBadge /> : <InstrumentBadge asset={t.asset} />}
+                    {t.title && (
+                      <span className="max-w-[10rem] truncate text-xs text-text-muted" title={t.title}>
+                        {t.title}
+                      </span>
+                    )}
                   </span>
                 </td>
                 <td className="num whitespace-nowrap px-4 py-2.5 text-text-muted">
@@ -176,7 +181,7 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                   <DirectionChip direction={t.direction} />
                 </td>
                 <td className="px-4 py-2.5 text-right">
-                  {t.kind === 'missed' ? (
+                  {isMissed(t) ? (
                     <MissedPnl value={t.pnl} currency={currency} />
                   ) : (
                   <>
@@ -192,13 +197,13 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 </td>
                 <td
                   className={`num px-4 py-2.5 text-right ${
-                    t.r_multiple == null || t.kind === 'missed' ? 'text-text-dim' : pnlToneClass(t.r_multiple)
+                    t.r_multiple == null || isMissed(t) ? 'text-text-dim' : pnlToneClass(t.r_multiple)
                   }`}
                 >
-                  {t.r_multiple != null && t.kind !== 'missed' ? `${t.r_multiple}R` : '—'}
+                  {t.r_multiple != null && !isMissed(t) ? `${t.r_multiple}R` : '—'}
                 </td>
                 <td className="px-4 py-2.5">
-                  {t.kind === 'missed' ? <span className="text-text-dim">—</span> : <RatingScale value={t.rating} readOnly />}
+                  {isMissed(t) ? <span className="text-text-dim">—</span> : <RatingScale value={t.rating} readOnly />}
                 </td>
                 <td className="px-4 py-2.5">
                   {t.strategy.length > 0 ? (
@@ -247,10 +252,10 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 <div className="h-11 w-11 shrink-0 rounded-md border border-dashed border-border/60" />
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
+                {t.title && <span className="truncate text-sm font-medium text-text">{t.title}</span>}
                 <div className="flex items-center gap-2">
-                  <InstrumentBadge asset={t.asset} />
+                  {isMissed(t) ? <MissedBadge /> : <InstrumentBadge asset={t.asset} />}
                   <DirectionChip direction={t.direction} />
-                  {t.kind === 'missed' && <MissedBadge />}
                 </div>
                 <div className="num flex items-center gap-2 text-xs text-text-dim">
                   {formatDate(t.trade_date)}
@@ -269,12 +274,12 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
                 )}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                {t.kind === 'missed' ? (
+                {isMissed(t) ? (
                   <MissedPnl value={t.pnl} currency={currency} />
                 ) : (
                   <Money value={t.pnl} currency={currency} className="text-sm font-medium" />
                 )}
-                {t.rating != null && <RatingScale value={t.rating} readOnly />}
+                {t.rating != null && !isMissed(t) && <RatingScale value={t.rating} readOnly />}
               </div>
             </button>
           </li>
@@ -284,28 +289,28 @@ export function TradesTable({ trades, currency }: TradesTableProps) {
   );
 }
 
-/** Marks a missed trade / learning: dashed, neutral, clearly not a result. */
+/** Marks a Learning (missed trade, no-trade day): stands in for the asset, clearly not a result. */
 export function MissedBadge({ iconOnly = false }: { iconOnly?: boolean }) {
   return (
     <span
-      title="Missed Trade / Learning — zählt nicht"
-      aria-label={iconOnly ? 'Missed Trade' : undefined}
+      title="Learning — zählt nicht"
+      aria-label={iconOnly ? 'Learning' : undefined}
       className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-dashed border-tag-amber/50 py-px text-[10px] font-semibold uppercase tracking-[0.08em] text-tag-amber ${iconOnly ? 'px-1 py-1' : 'px-1.5'}`}
     >
       <LightbulbIcon width={iconOnly ? 11 : 10} height={iconOnly ? 11 : 10} />
-      {!iconOnly && 'Missed'}
+      {!iconOnly && 'Learning'}
     </span>
   );
 }
 
 /**
- * A missed trade has no result to show: it records what was seen, not what it
+ * A Learning has no result to show: it records what was seen, not what it
  * would have paid. Old entries may still carry a "would have" PnL — it stays
  * stored but is not shown.
  */
 export function MissedPnl(_: { value: number; currency: string }) {
   return (
-    <span className="text-text-dim" title="Missed Trade — zählt nicht">
+    <span className="text-text-dim" title="Learning — zählt nicht">
       —
     </span>
   );

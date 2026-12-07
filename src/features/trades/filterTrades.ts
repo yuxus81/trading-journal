@@ -2,11 +2,12 @@ import type { Trade } from '@/types/db';
 import type { TradeFilters } from '@/store/uiStore';
 import { splitNews } from '@/lib/newsImpact';
 import { stepKey } from '@/lib/strategy';
+import { isMissed } from '@/features/metrics/calc';
 
 /** Applies the shared trade filters (kind, result, strategy blocks, setup, asset, news, time-of-day). */
 export function filterTrades(trades: Trade[], f: TradeFilters): Trade[] {
   return trades.filter((t) => {
-    const missed = t.kind === 'missed';
+    const missed = isMissed(t);
     if (f.kind === 'trade' && missed) return false;
     if (f.kind === 'missed' && !missed) return false;
     // A missed trade's PnL is hypothetical, so it is neither a win nor a loss.

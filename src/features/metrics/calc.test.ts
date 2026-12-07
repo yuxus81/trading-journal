@@ -20,6 +20,7 @@ function t(p: Partial<Trade>): Trade {
     account_id: 'a',
     user_id: 'u',
     asset: 'MNQ',
+    title: null,
     trade_date: '2026-01-01',
     exec_time: null,
     pnl: 0,
@@ -188,8 +189,8 @@ describe('byBlock', () => {
     expect(asia.losses).toBe(1);
     expect(asia.netPnl).toBe(50);
     expect(asia.rSum).toBe(1);
-    const five = m.byBlock.find((b) => b.key === 'confirmation:5m FVG')!;
+    const five = m.byBlock.find((b) => b.key === 'bestätigung:5m fvg')!;
     expect(five.count).toBe(1);
-    expect(m.byBlock.find((b) => b.key === 'confirmation:1m FVG')!.losses).toBe(1);
+    expect(m.byBlock.find((b) => b.key === 'bestätigung:1m fvg')!.losses).toBe(1);
   });
 });

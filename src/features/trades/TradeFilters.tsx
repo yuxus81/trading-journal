@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useUiStore, type KindFilter, type ResultFilter } from '@/store/uiStore';
 import { Button, ChevronDownIcon, FilterIcon, Input, InstrumentBadge, Segmented, Tag } from '@/components/ui';
 import type { SegmentOption } from '@/components/ui';
-import { StepPill, useBlockStyle } from './strategy/StrategyFlow';
+import { StepPill, stepStyle } from './strategy/StrategyFlow';
 import type { NewsTag, Setup, StrategyStep, WeekEvent } from '@/types/db';
 
 const kindTabs: SegmentOption<KindFilter>[] = [
   { value: 'all', label: 'Alle' },
   { value: 'trade', label: 'Trades' },
-  { value: 'missed', label: 'Missed' },
+  { value: 'missed', label: 'Learning' },
 ];
 
 // The result filter is the one place where win/loss colour belongs in a
@@ -41,7 +41,6 @@ export function TradeFilters({
   const setTradeFilters = useUiStore((s) => s.setTradeFilters);
   const resetFilters = useUiStore((s) => s.resetFilters);
   const [open, setOpen] = useState(false);
-  const styleOf = useBlockStyle();
 
   const activeCount =
     (filters.kind !== 'all' ? 1 : 0) +
@@ -128,7 +127,7 @@ export function TradeFilters({
             <FilterRow title="Strategie-Bausteine · alle gewählten müssen vorkommen">
               {blocks.map(({ key, step }) => (
                 <FilterChip key={key} selected={filters.blocks.includes(key)} onClick={() => toggleBlock(key)}>
-                  <StepPill step={step} style={styleOf(step)} />
+                  <StepPill step={step} style={stepStyle(step)} />
                 </FilterChip>
               ))}
             </FilterRow>

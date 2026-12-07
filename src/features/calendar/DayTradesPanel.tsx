@@ -84,9 +84,9 @@ export function DayTradesPanel({ day, trades, currency, onClose }: DayTradesPane
                 >
                   <TradeThumb tradeId={t.id} />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    {t.title && <span className="truncate text-sm font-medium text-text">{t.title}</span>}
                     <span className="flex items-center gap-1.5">
-                      <InstrumentBadge asset={t.asset} />
-                      {isMissed(t) && <MissedBadge />}
+                      {isMissed(t) ? <MissedBadge /> : <InstrumentBadge asset={t.asset} />}
                     </span>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {t.exec_time && <span>{t.exec_time.slice(0, 5)}</span>}
