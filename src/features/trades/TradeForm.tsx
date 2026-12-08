@@ -5,6 +5,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useCreateTrade, useUpdateTrade, useTrades, useTradeImages } from './useTrades';
 import { useSignedUrls } from './useSignedUrls';
 import { useSetups } from './useSetups';
+import { useAccounts } from '@/features/accounts/useAccounts';
 import { joinNews, splitNews } from '@/lib/newsImpact';
 import { useCreateNewsTag, useDeleteNewsTag, useNewsTags, useUpdateNewsTag } from './useNewsTags';
 import {
@@ -30,6 +31,7 @@ import {
   Input,
   LightbulbIcon,
   Segmented,
+  Select,
   RatingScale,
   Slider,
   Tag,
@@ -79,6 +81,9 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
   const initialIsLearning = !!initial && (initial.kind === 'missed' || isNoTrade(initial));
   const [kind, setKind] = useState<EntryKind>(initialIsLearning ? 'learning' : 'trade');
   const [title, setTitle] = useState(initial?.title ?? '');
+  // Only an existing entry can be moved; a new one goes to the active account.
+  const { data: accounts } = useAccounts();
+  const [accountId, setAccountId] = useState(initial?.account_id ?? '');
   const [asset, setAsset] = useState(initial && !initialIsLearning ? initial.asset : '');
   const [tradeDate, setTradeDate] = useState(initial?.trade_date ?? today());
   const [execTime, setExecTime] = useState(initial?.exec_time?.slice(0, 5) ?? '');
@@ -108,6 +113,10 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
 
   const isTrade = kind === 'trade';
   const isLearning = kind === 'learning';
+
+  const sourceAccount = accounts?.find((a) => a.id === initial?.account_id);
+  const targetAccount = accounts?.find((a) => a.id === accountId);
+  const moved = !!initial && accountId !== initial.account_id;
 
   const assetSuggestions = useMemo(() => {
     const used = new Set(DEFAULT_ASSETS);
@@ -163,7 +172,8 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
     try {
       let tradeId = initial?.id;
       if (initial) {
-        await update.mutateAsync({ id: initial.id, patch: fields as UpdateTrade });
+        const patch = moved ? { ...fields, account_id: accountId } : fields;
+        await update.mutateAsync({ id: initial.id, patch: patch as UpdateTrade });
       } else {
         const created = await create.mutateAsync({ account_id: activeAccountId as string, ...fields } as NewTrade);
         tradeId = created.id;
@@ -184,7 +194,14 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
         queryClient.invalidateQueries({ queryKey: ['tradeImages', tradeId] });
       }
 
-      toast(initial ? 'Eintrag aktualisiert.' : isLearning ? 'Learning gespeichert.' : 'Trade gespeichert.', 'success');
+      const done = moved
+        ? `Nach „${targetAccount?.name ?? 'anderes Konto'}“ verschoben.`
+        : initial
+          ? 'Eintrag aktualisiert.'
+          : isLearning
+            ? 'Learning gespeichert.'
+            : 'Trade gespeichert.';
+      toast(done, 'success');
       onDone();
     } catch (err) {
       if (err instanceof MissingMigrationError) {
@@ -237,6 +254,28 @@ export function TradeForm({ initial, onDone, onCancel }: TradeFormProps) {
         onChange={(e) => setTitle(e.target.value)}
         placeholder="z. B. Pre NFP"
       />
+
+      {initial && accounts && accounts.length > 1 && (
+        <div className="flex flex-col gap-1.5">
+          <Select
+            label="Konto"
+            value={accountId}
+            onChange={setAccountId}
+            options={accounts.map((a) => ({ value: a.id, label: a.name, hint: a.currency }))}
+          />
+          {moved && (
+            <p className="animate-fade-in text-xs leading-relaxed text-text-dim">
+              Wird beim Speichern nach „{targetAccount?.name}“ verschoben.
+              {isTrade && ' Das PnL zählt dann dort statt im bisherigen Konto.'}
+              {isTrade &&
+                sourceAccount &&
+                targetAccount &&
+                sourceAccount.currency !== targetAccount.currency &&
+                ` Die Zahl wird nicht von ${sourceAccount.currency} in ${targetAccount.currency} umgerechnet.`}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
         {isTrade && (

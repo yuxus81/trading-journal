@@ -411,7 +411,10 @@ export function TagPicker({
                   e.preventDefault();
                   submit();
                 }
-                if (e.key === 'Escape') close();
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  close();
+                }
               }}
               placeholder={placeholder ?? 'Name'}
               className="h-8 min-w-[8rem] flex-1 rounded-md border border-border bg-bg px-2 text-sm text-text placeholder:text-text-dim focus:border-brand focus:outline-none"

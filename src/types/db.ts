@@ -83,4 +83,4 @@ export interface WeekEvent {
 
 export type NewAccount = Pick<Account, 'name' | 'account_type' | 'starting_capital' | 'currency'>;
 export type NewTrade = Omit<Trade, 'id' | 'user_id' | 'created_at'>;
-export type UpdateTrade = Partial<Omit<Trade, 'id' | 'user_id' | 'account_id' | 'created_at'>>;
+export type UpdateTrade = Partial<Omit<Trade, 'id' | 'user_id' | 'created_at'>>;

@@ -40,7 +40,8 @@ export function useUpdateTrade() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateTrade }) => updateTrade(id, patch),
     onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ['trades', updated.account_id] });
+      // All accounts: an edit can move the entry from one account to another.
+      qc.invalidateQueries({ queryKey: ['trades'] });
       qc.invalidateQueries({ queryKey: ['trade', updated.id] });
     },
   });

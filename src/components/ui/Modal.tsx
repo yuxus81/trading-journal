@@ -15,7 +15,9 @@ export function Modal({ open, onClose, title, children, size = 'max-w-lg' }: Mod
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // A list or field inside the dialog that used Escape itself has already
+      // called preventDefault; closing then would throw away the whole form.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
